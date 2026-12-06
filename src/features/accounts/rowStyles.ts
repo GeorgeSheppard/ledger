@@ -11,6 +11,9 @@ export const TRANSACTION_GRID = 'grid grid-cols-(--ledger-cols) gap-2';
 /** Sets the grid's columns from the one shared definition in `lib/transactions/columns`. */
 export const TRANSACTION_GRID_STYLE = { '--ledger-cols': GRID_TEMPLATE } as CSSProperties;
 
+/** Left padding that leaves room for the row checkbox; the header and editor use it too so columns line up. */
+export const ROW_GUTTER = 'pl-9';
+
 /** Heights of the windowed transaction list's items, which must match what the rows render. */
 export const ROW_HEIGHT = { desktop: 44, mobile: 44 } as const;
 export const MONTH_HEIGHT = 48;

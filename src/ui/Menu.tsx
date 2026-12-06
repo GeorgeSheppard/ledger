@@ -96,26 +96,7 @@ export function Menu({ label, items, children, className, buttonClassName }: Men
           }
         >
           <div ref={list} id={listId} role="menu" aria-label={label} onKeyDown={onKeyDown}>
-            {items.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                className={cn(
-                  'block w-full cursor-pointer rounded-md px-2.5 py-1.5 text-left text-sm transition-colors focus:bg-surface-hover focus:outline-none hover:enabled:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50',
-                  item.danger && 'text-negative',
-                  item.separated && 'mt-1 border-t border-line pt-2'
-                )}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setOpen(false);
-                  item.onSelect();
-                }}
-              >
-                {item.label}
-              </button>
-            ))}
+            <MenuItemList items={items} onPicked={() => setOpen(false)} />
           </div>
         </FloatingPanel>
       )}
@@ -131,4 +112,34 @@ function MoreIcon() {
       <circle cx="13" cy="8" r="1.4" />
     </svg>
   );
+}
+
+/** The rows of a menu, shared by the button menu and the right-click menu. */
+export function MenuItemList({
+  items,
+  onPicked,
+}: {
+  items: readonly MenuItem[];
+  onPicked(): void;
+}) {
+  return items.map((item) => (
+    <button
+      key={item.label}
+      type="button"
+      role="menuitem"
+      disabled={item.disabled}
+      className={cn(
+        'block w-full cursor-pointer rounded-md px-2.5 py-1.5 text-left text-sm transition-colors focus:bg-surface-hover focus:outline-none hover:enabled:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50',
+        item.danger && 'text-negative',
+        item.separated && 'mt-1 border-t border-line pt-2'
+      )}
+      onClick={(event) => {
+        event.stopPropagation();
+        onPicked();
+        item.onSelect();
+      }}
+    >
+      {item.label}
+    </button>
+  ));
 }

@@ -1,3 +1,4 @@
+import { ReadoutSlot } from '../shared/ReadoutSlot';
 import { useMemo, useState } from 'react';
 import type { FlowKind, FlowNode, MoneyFlow } from '../../../lib/paychecks/flow';
 import { layoutSankey, linkPath } from './layout';
@@ -158,9 +159,9 @@ export function SankeyChart({ flow, colorOf, chosen = [], onToggleCategory }: Sa
 
   return (
     <div ref={frame} className="relative w-full" onMouseLeave={clear}>
-      <p className="mb-2 min-h-5 text-sm tabular-nums" aria-hidden="true">
+      <ReadoutSlot className="mb-2 text-sm tabular-nums">
         {readout ?? <span className="text-muted">Point at a bar or ribbon to see its amount.</span>}
-      </p>
+      </ReadoutSlot>
       <svg
         width={width}
         height={height}

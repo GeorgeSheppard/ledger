@@ -9,7 +9,7 @@ import { categoryColor } from '../../lib/categories/categories';
 import { cn } from '../../ui/cn';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { CategoryChip } from '../categories/CategoryChip';
-import { selectableRow, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
+import { ROW_GUTTER, selectableRow, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
 
 interface TransactionRowProps {
   transaction: Transaction;
@@ -17,10 +17,16 @@ interface TransactionRowProps {
   selected: boolean;
   /**
    * A click on the row. `field` is the cell that was clicked. The table decides what it means: a
-   * plain click selects, a click on the row that is already the only selection (so a double-click)
-   * edits it, and Ctrl/⌘ and Shift extend the selection.
+   * plain click edits that cell straight away; Ctrl/⌘ and Shift
+   * click extend the selection (the checkbox is the usual way to select).
    */
   onActivate(transaction: Transaction, field: DraftField, modifiers: ClickModifiers): void;
+  /** The row's checkbox was clicked; Shift selects the range from the last one. */
+  onToggle(transaction: Transaction, range: boolean): void;
+  /** Right-click on the row, at the pointer's position. */
+  onContextMenu(transaction: Transaction, x: number, y: number): void;
+  /** Whether any row is selected, which keeps every checkbox visible. */
+  selecting: boolean;
   menuItems: readonly MenuItem[];
   /** The account's name, shown in place of the running total where the list mixes accounts. */
   accountName?: string;
@@ -31,6 +37,9 @@ export function TransactionRow({
   categories,
   selected,
   onActivate,
+  onToggle,
+  onContextMenu,
+  selecting,
   menuItems,
   accountName,
 }: TransactionRowProps) {
@@ -114,14 +123,33 @@ export function TransactionRow({
         selected,
         cn(
           TRANSACTION_GRID,
-          'h-full select-none max-md:grid-cols-[3rem_minmax(0,1fr)_auto_0.5rem_28px] max-md:gap-x-2 max-md:px-2'
+          ROW_GUTTER,
+          'group relative h-full select-none max-md:grid-cols-[3rem_minmax(0,1fr)_auto_0.5rem_28px] max-md:gap-x-2 max-md:px-2'
         )
       )}
       style={TRANSACTION_GRID_STYLE}
       onClick={onClick}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onContextMenu(transaction, event.clientX, event.clientY);
+      }}
       // Shift+click would otherwise also select the text between the two rows.
       onMouseDown={(event) => event.shiftKey && event.preventDefault()}
     >
+      <input
+        type="checkbox"
+        checked={selected}
+        aria-label={`Select ${transaction.note || 'transaction'}`}
+        className={cn(
+          'absolute top-1/2 left-3 size-4 -translate-y-1/2 cursor-pointer accent-accent focus-visible:opacity-100',
+          selected || selecting ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+        )}
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggle(transaction, event.shiftKey);
+        }}
+        onChange={() => {}}
+      />
       {COLUMN_ORDER.map((column) => (
         <Fragment key={column}>{cells[column]}</Fragment>
       ))}

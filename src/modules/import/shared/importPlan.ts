@@ -61,7 +61,8 @@ export function buildImportPlan(
     if (!row.input) return row;
     const fromFile = canonicalCategory(row.input.category, categories);
     const edited = overrides[row.line];
-    const guess = fromFile === '' ? suggestions?.suggest(row.input.note, row.input.amount) : undefined;
+    const guess =
+      fromFile === '' ? suggestions?.suggest(row.input.note, row.input.amount) : undefined;
     const category =
       edited !== undefined ? canonicalCategory(edited, categories) : (guess ?? fromFile);
     const categorySource: PlanRow['categorySource'] =

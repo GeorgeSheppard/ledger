@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   activeCategories,
   addCategory,
@@ -14,6 +14,7 @@ import {
   selectionAfterDelete,
   type ListItem,
 } from '../../lib/transactions/display';
+import { duplicateBatches, duplicateLabel } from '../../lib/transactions/duplicate';
 import { transactionKey } from '../../lib/transactions/duplicates';
 import {
   draftFromTransaction,
@@ -39,6 +40,7 @@ import {
   type TransactionFilters,
 } from '../../lib/transactions/filters';
 import {
+  checkboxSelection,
   clickSelection,
   moveSelection,
   noSelection,
@@ -54,7 +56,9 @@ import { useShortcut } from '../../state/shortcuts';
 import { ActionButton } from '../../ui/ActionButton';
 import { cn } from '../../ui/cn';
 import { Kbd } from '../../ui/Kbd';
+import { ContextMenu, type ContextMenuState } from '../../ui/ContextMenu';
 import type { MenuItem } from '../../ui/Menu';
+import { shouldCommitOnPress } from '../../lib/transactions/editorEvents';
 import { FLOATING_SELECTOR } from '../../ui/FloatingPanel';
 import { FunnelIcon, Popover } from '../../ui/Popover';
 import { BalanceAdjustmentDialog } from './BalanceAdjustmentDialog';
@@ -76,7 +80,13 @@ import {
   type AutofillState,
   type Suggest,
 } from '../../lib/transactions/autofill';
-import { MONTH_HEIGHT, ROW_HEIGHT, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
+import {
+  MONTH_HEIGHT,
+  ROW_GUTTER,
+  ROW_HEIGHT,
+  TRANSACTION_GRID,
+  TRANSACTION_GRID_STYLE,
+} from './rowStyles';
 import { useAccountActions } from './useAccountsData';
 
 interface TransactionTableProps {
@@ -127,8 +137,8 @@ function stickyHeight(): number {
 
 /**
  * The account's transactions, newest first and grouped by month until a column is sorted.
- * A click selects a row; clicking the row that is the only one selected (or double-clicking) edits
- * it. Ctrl/⌘+click and Shift+click extend the selection, J/K or the arrow keys move it, Shift+A selects everything
+ * A click on a cell edits it. A checkbox at the left of each row (shown on hover) selects it, and
+ * Shift+clicking another checkbox selects the range. Ctrl/⌘+click and Shift+click on a cell also extend the selection, J/K or the arrow keys move it, Shift+A selects everything
  * shown and Delete removes the selection. The search box and filter panel narrow the list; the menu
  * at the end of each row has the common "show me…" actions.
  *
@@ -351,9 +361,8 @@ export function TransactionTable({
   useEffect(() => {
     if (!editing || paused) return;
     const away = (event: PointerEvent) => {
-      const target = event.target as HTMLElement;
-      // Rows and menus handle themselves; the editor is inside its own row.
-      if (target.closest(`[data-row-id], ${FLOATING_SELECTOR}, dialog`)) return;
+      // Rows, menus and the editor itself (including the new-transaction form) handle themselves.
+      if (!shouldCommitOnPress(event.target as HTMLElement, FLOATING_SELECTOR)) return;
       void commitRef.current();
     };
     document.addEventListener('pointerdown', away);
@@ -398,9 +407,16 @@ export function TransactionTable({
 
   const activate = (transaction: Transaction, field: DraftField, modifiers: ClickModifiers) => {
     if (modifiers.toggle || modifiers.range) return select(transaction, modifiers);
-    if (selectedSet.has(transaction.id) && selection.ids.length === 1)
-      return void open(transaction, field);
-    select(transaction, {});
+    // A plain click on a cell edits it straight away; selecting is the checkbox's job.
+    void open(transaction, field);
+  };
+
+  const toggleRow = (transaction: Transaction, range: boolean) => {
+    if (saving) return;
+    const apply = () =>
+      setSelection((s) => checkboxSelection(s, shownIds, transaction.id, { range }));
+    if (!isEditing) return apply();
+    void commit().then(apply);
   };
 
   const sortBy = (key: SortKey) => setSort((current) => nextSort(current, key));
@@ -440,6 +456,28 @@ export function TransactionTable({
       selectAndReveal(selectOnly(added?.id ?? null));
     } catch (error) {
       setWriteError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  /** Copies the rows a month later, one undoable step per account. */
+  const duplicateRows = async (rows: Transaction[]) => {
+    if (rows.length === 0 || saving) return;
+    setSaving(true);
+    setWriteError(null);
+    try {
+      const added: string[] = [];
+      for (const { accountId, inputs } of duplicateBatches(rows))
+        for (const t of await actions.addTransactions(
+          accountId,
+          inputs,
+          duplicateLabel(rows.length)
+        ))
+          added.push(t.id);
+      selectAndReveal({ ids: added, anchor: added[0] ?? null });
+    } catch (error) {
+      setWriteError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -492,6 +530,47 @@ export function TransactionTable({
       },
     },
   ];
+
+  const [contextAt, setContextAt] = useState<{ x: number; y: number } | null>(null);
+  const closeContextMenu = useCallback(() => setContextAt(null), []);
+
+  /** Right-click: a selected row acts on the whole selection, any other row is selected first. */
+  const openContextMenu = (transaction: Transaction, x: number, y: number) => {
+    if (saving) return;
+    const show = () => {
+      if (!selectedSet.has(transaction.id)) setSelection(selectOnly(transaction.id));
+      setContextAt({ x, y });
+    };
+    if (isEditing) void commit().then(show);
+    else show();
+  };
+
+  // Built at render time so the items see the current selection and busy state.
+  const contextMenu: ContextMenuState | null = (() => {
+    const [only, ...rest] = selectedRows;
+    if (!contextAt || !only) return null;
+    if (rest.length === 0)
+      return { ...contextAt, label: 'Transaction actions', items: menuFor(only) };
+    const count = selectedRows.length;
+    return {
+      ...contextAt,
+      label: `Actions for ${count} transactions`,
+      items: [
+        {
+          label: `Duplicate ${count} transactions to next month`,
+          disabled: busy,
+          onSelect: () => void duplicateRows(selectedRows),
+        },
+        {
+          label: `Delete ${count} transactions`,
+          danger: true,
+          disabled: busy,
+          separated: true,
+          onSelect: () => void remove(selectedRows),
+        },
+      ],
+    };
+  })();
 
   const offeredCategories = useMemo(
     () => (account ? categoriesForAccount(categories, account.name) : activeCategories(categories)),
@@ -639,6 +718,9 @@ export function TransactionTable({
           categories={categories}
           selected={selectedSet.has(transaction.id)}
           onActivate={activate}
+          onToggle={toggleRow}
+          onContextMenu={openContextMenu}
+          selecting={selection.ids.length > 0}
           menuItems={menuFor(transaction)}
           accountName={mixed ? accountNames.get(transaction.accountId) : undefined}
         />
@@ -695,6 +777,7 @@ export function TransactionTable({
       className="flex min-w-0 flex-col"
       aria-label={`${account?.name ?? 'All'} transactions`}
     >
+      {contextMenu && <ContextMenu menu={contextMenu} onClose={closeContextMenu} />}
       {/* Stays in view below the app's top bar, so New and Delete are reachable while scrolled. */}
       <div
         ref={toolbarRef}
@@ -822,6 +905,7 @@ export function TransactionTable({
       <div
         className={cn(
           TRANSACTION_GRID,
+          ROW_GUTTER,
           'sticky top-[calc(var(--ledger-bar-height,0px)+var(--ledger-toolbar-height,0px))] z-10 bg-canvas',
           'border-y-2 border-rule px-3 py-2 text-xs font-bold tracking-wide text-fg uppercase max-md:hidden'
         )}
