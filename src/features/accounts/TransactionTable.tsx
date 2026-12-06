@@ -74,6 +74,7 @@ import {
 import { TransactionRow } from './TransactionRow';
 import { COLUMN_ORDER, EDIT_ORDER, type TransactionColumn } from '../../lib/transactions/columns';
 import { buildCategoryIndex } from '../../lib/categories/suggest';
+import { AUTOFILL_MIN_CONFIDENCE } from '../../lib/categories/suggestConfig';
 import {
   applyAutofill,
   freshAutofill,
@@ -585,7 +586,7 @@ export function TransactionTable({
     [transactionsByAccount, account, transactions]
   );
   const suggestCategory: Suggest = (note, amount) => {
-    const name = categoryIndex.suggest(note, amount);
+    const name = categoryIndex.suggest(note, amount, AUTOFILL_MIN_CONFIDENCE);
     return name !== undefined && offeredCategories.some((c) => c.name === name) ? name : undefined;
   };
 

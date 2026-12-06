@@ -1,117 +1,143 @@
 import { describe, expect, it } from 'vitest';
 import { buildCategoryIndex } from './suggest';
+import { AUTOFILL_MIN_CONFIDENCE, SUGGEST_MIN_CONFIDENCE } from './suggestConfig';
 
-const tx = (note: string, category: string, date = '2026-01-01') => ({ note, category, date });
+const tx = (note: string, amount: number, category: string, date = '2026-06-01') => ({
+  note,
+  amount,
+  category,
+  date,
+});
 
-describe('buildCategoryIndex', () => {
-  it('picks the most common category for a note', () => {
-    const index = buildCategoryIndex([
-      tx('Tesco', 'Groceries'),
-      tx('Tesco', 'Groceries'),
-      tx('Tesco', 'Household'),
-    ]);
-    expect(index.suggest('Tesco')).toBe('Groceries');
+/** Fake bills whose note changes every month but whose amount is stable. */
+const bills = [
+  tx('DD SKYLINE BROADBAND 0112', -32.99, 'Internet', '2026-01-12'),
+  tx('DD SKYLINE BROADBAND 0212', -32.99, 'Internet', '2026-02-12'),
+  tx('DD SKYLINE BROADBAND 0312', -32.99, 'Internet', '2026-03-12'),
+  tx('DD OAKFIELD ENERGY REF 88121', -75, 'Energy', '2026-03-14'),
+  tx('Corner Cafe', -4.5, 'Eating out', '2026-03-20'),
+];
+
+describe('amount leads', () => {
+  it('suggests from the amount when the note is new', () => {
+    const index = buildCategoryIndex(bills, bills);
+    expect(index.suggest('SKYLINE BB PAYMENT', -32.99)).toBe('Internet');
+    expect(index.suggest('DD SKYLINE BROADBAND 0412', -32.99, AUTOFILL_MIN_CONFIDENCE)).toBe(
+      'Internet'
+    );
   });
 
-  it('matches on the trimmed note, ignoring case', () => {
-    const index = buildCategoryIndex([tx('  TESCO ', 'Groceries')]);
-    expect(index.suggest('tesco')).toBe('Groceries');
-    expect(index.suggest(' Tesco  ')).toBe('Groceries');
+  it('matches amounts to the cent and by sign', () => {
+    const index = buildCategoryIndex(bills, bills);
+    expect(index.suggest('anything', -32.989)).toBe('Internet');
+    expect(index.rank('zzz', 32.99)?.confidence ?? 0).toBeLessThan(AUTOFILL_MIN_CONFIDENCE);
   });
 
-  it('needs an exact match', () => {
-    const index = buildCategoryIndex([tx('Tesco', 'Groceries')]);
-    expect(index.suggest('Tesco Express')).toBeUndefined();
-    expect(index.suggest('')).toBeUndefined();
+  it('is more confident with more matching history', () => {
+    const one = buildCategoryIndex([bills[0]!], [bills[0]!]).rank('x', -32.99)!;
+    const three = buildCategoryIndex(bills, bills).rank('x', -32.99)!;
+    expect(three.confidence).toBeGreaterThan(one.confidence);
   });
 
-  it('ignores uncategorised rows when counting', () => {
-    const index = buildCategoryIndex([
-      tx('Shop', ''),
-      tx('Shop', '  '),
-      tx('Shop', ''),
-      tx('Shop', 'Clothes'),
-    ]);
-    expect(index.suggest('Shop')).toBe('Clothes');
-    expect(buildCategoryIndex([tx('Shop', '')]).suggest('Shop')).toBeUndefined();
+  it('uses a near amount as a weaker signal', () => {
+    const index = buildCategoryIndex(bills, bills);
+    const near = index.rank('new provider', -33.29)!;
+    const exact = index.rank('new provider', -32.99)!;
+    expect(near.category).toBe('Internet');
+    expect(near.confidence).toBeLessThan(exact.confidence);
+    expect(index.suggest('new provider', -40.99)).toBeUndefined();
   });
 
-  it('breaks ties by the most recent use, whatever the order', () => {
-    const rows = [tx('Cafe', 'Eating out', '2026-03-01'), tx('Cafe', 'Work', '2026-05-01')];
-    expect(buildCategoryIndex(rows).suggest('Cafe')).toBe('Work');
-    expect(buildCategoryIndex([...rows].reverse()).suggest('Cafe')).toBe('Work');
-  });
-
-  it('breaks a remaining tie by name', () => {
-    const rows = [tx('X', 'B'), tx('X', 'A')];
-    expect(buildCategoryIndex(rows).suggest('X')).toBe('A');
+  it('uses the same amount in other accounts as weaker still', () => {
+    const other = [tx('Gym monthly', -25, 'Fitness')];
+    const index = buildCategoryIndex(other, [tx('Tesco', -9, 'Groceries')]);
+    const found = index.rank('whatever', -25)!;
+    expect(found.category).toBe('Fitness');
+    const same = buildCategoryIndex([], other).rank('whatever', -25)!;
+    expect(found.confidence).toBeLessThan(same.confidence);
   });
 });
 
-describe('buildCategoryIndex with amounts', () => {
-  const bill = (note: string, amount: number, category: string) => ({ note, amount, category });
-  const noteOf = (rows: ReturnType<typeof bill>[]) =>
-    rows.map((r) => ({ note: r.note, category: r.category, date: '2026-01-01' }));
-
-  // One note ("DD NORTHWIND") covers several bills with different amounts.
+describe('note narrows a split amount', () => {
   const rows = [
-    bill('DD NORTHWIND', -83.17, 'Energy'),
-    bill('DD NORTHWIND', -83.17, 'Energy'),
-    bill('DD NORTHWIND', -31.5, 'Internet'),
-    bill('DD NORTHWIND', -12.1, 'Water'),
+    tx('Harbour Pizza', -12, 'Eating out', '2026-04-01'),
+    tx('Harbour Pizza', -12, 'Eating out', '2026-05-01'),
+    tx('Quickfit Parking', -12, 'Transport', '2026-04-05'),
+    tx('Quickfit Parking', -12, 'Transport', '2026-05-05'),
   ];
-  const index = buildCategoryIndex(noteOf(rows), rows);
+  const index = buildCategoryIndex(rows, rows);
 
-  it('narrows a shared note by the exact amount', () => {
-    expect(index.suggest('dd northwind', -83.17)).toBe('Energy');
-    expect(index.suggest('DD NORTHWIND', -31.5)).toBe('Internet');
-    expect(index.suggest('DD NORTHWIND', -12.1)).toBe('Water');
+  it('picks by note similarity, ignoring case, digits and references', () => {
+    expect(index.suggest('HARBOUR PIZZA 2905 REF 4411', -12, AUTOFILL_MIN_CONFIDENCE)).toBe(
+      'Eating out'
+    );
+    expect(index.suggest('quickfit parking lot 3', -12, AUTOFILL_MIN_CONFIDENCE)).toBe('Transport');
   });
 
-  it('matches to the cent, sign included', () => {
-    expect(index.suggest('DD NORTHWIND', -31.51)).not.toBe('Internet');
-    expect(index.suggest('DD NORTHWIND', 31.5)).not.toBe('Internet');
+  it('does not auto-fill when the note cannot separate them', () => {
+    expect(index.rank('Card payment', -12)?.confidence ?? 0).toBeLessThan(SUGGEST_MIN_CONFIDENCE);
+    expect(index.suggest('Card payment', -12)).toBeUndefined();
+  });
+});
+
+describe('recency', () => {
+  it('lets a recent transaction beat an old one when tied', () => {
+    const rows = [tx('a', -10, 'Old', '2024-01-01'), tx('a', -10, 'New', '2026-06-01')];
+    const forward = buildCategoryIndex(rows, rows);
+    const backward = buildCategoryIndex([...rows].reverse(), [...rows].reverse());
+    expect(forward.suggest('b', -10, 0)).toBe('New');
+    expect(backward.suggest('b', -10, 0)).toBe('New');
   });
 
-  it('uses the clear most common category for the same note and amount', () => {
-    const r = [bill('Shop', -5, 'A'), bill('Shop', -5, 'A'), bill('Shop', -5, 'B')];
-    expect(buildCategoryIndex(noteOf(r), r).suggest('Shop', -5)).toBe('A');
+  it('breaks exact ties by name whatever the order', () => {
+    const rows = [tx('a', -1, 'Zed'), tx('a', -1, 'Alpha')];
+    expect(buildCategoryIndex(rows, rows).suggest('b', -1, 0)).toBe('Alpha');
+    expect(buildCategoryIndex([...rows].reverse(), [...rows].reverse()).suggest('b', -1, 0)).toBe(
+      'Alpha'
+    );
+  });
+});
+
+describe('note fallback', () => {
+  const index = buildCategoryIndex(bills, bills);
+
+  it('matches fuzzy notes across accounts when no amount helps', () => {
+    const other = buildCategoryIndex(bills, []);
+    expect(other.suggest('DD SKYLINE BROADBAND 0412', -99)).toBe('Internet');
+    expect(index.suggest('dd skyline broadband', -99)).toBe('Internet');
   });
 
-  it('falls back to the modal note when note+amount is tied and the amount is ambiguous', () => {
-    const r = [bill('Shop', -5, 'A'), bill('Shop', -5, 'B')];
-    // Tied for this note, and the amount itself maps to two categories: modal note (tie rules).
-    expect(buildCategoryIndex(noteOf(r), r).suggest('Shop', -5)).toBe('A');
+  it('works with no amount at all', () => {
+    expect(index.suggest('Skyline Broadband')).toBe('Internet');
+    expect(index.suggest('corner cafe')).toBe('Eating out');
   });
 
-  it('uses an unambiguous note even when the amount is new', () => {
-    const r = [bill('Gym', -40, 'Fitness')];
-    expect(buildCategoryIndex(noteOf(r), r).suggest('Gym', -45)).toBe('Fitness');
+  it('gives weak guesses a lower confidence than exact notes', () => {
+    const weak = index.rank('Skyline Mobile Plan')!;
+    const strong = index.rank('DD SKYLINE BROADBAND 0412')!;
+    expect(strong.confidence).toBeGreaterThan(weak?.confidence ?? 0);
   });
 
-  it('uses a unique amount when the note is unseen, in the target account only', () => {
-    const r = [bill('DD A 1', -83.17, 'Energy')];
-    expect(buildCategoryIndex([], r).suggest('DD A 2', -83.17)).toBe('Energy');
-    expect(buildCategoryIndex(noteOf(r), []).suggest('DD A 2', -83.17)).toBeUndefined();
+  it('returns nothing for unrelated notes, empty notes and numbers only', () => {
+    expect(index.suggest('Garden centre', -77)).toBeUndefined();
+    expect(index.suggest('')).toBeUndefined();
+    expect(index.suggest('0412 8812')).toBeUndefined();
   });
 
-  it('prefers a unique amount over a shared note whose amount was not seen with it', () => {
-    const r = [
-      bill('Card', -10, 'Fun'),
-      bill('Card', -20, 'Food'),
-      bill('Other', -99, 'Insurance'),
-    ];
-    expect(buildCategoryIndex(noteOf(r), r).suggest('Card', -99)).toBe('Insurance');
+  it('ignores uncategorised rows', () => {
+    const rows = [tx('Shop', -5, ''), tx('Shop', -5, '  ')];
+    expect(buildCategoryIndex(rows, rows).suggest('Shop', -5)).toBeUndefined();
   });
+});
 
-  it('gives no amount guess when the amount maps to several categories and the note is unseen', () => {
-    const r = [bill('A', -40, 'Gym'), bill('B', -40, 'Fuel')];
-    expect(buildCategoryIndex([], r).suggest('C', -40)).toBeUndefined();
-  });
-
-  it('ignores uncategorised history and does nothing for an unseen note without an amount', () => {
-    const r = [bill('A', -40, ''), bill('B', -40, 'Gym')];
-    expect(buildCategoryIndex([], r).suggest('C', -40)).toBe('Gym');
-    expect(buildCategoryIndex([], r).suggest('C')).toBeUndefined();
+describe('scale', () => {
+  it('answers thousands of queries over thousands of rows quickly', () => {
+    const rows = Array.from({ length: 5000 }, (_, i) =>
+      tx(`Shop ${i % 200} ref ${i}`, -(i % 400) - 0.5, `Cat ${i % 7}`, '2026-01-01')
+    );
+    const start = performance.now();
+    const index = buildCategoryIndex(rows, rows);
+    for (let i = 0; i < 5000; i++) index.suggest(`Shop ${i % 200}`, -(i % 400) - 0.5);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });
