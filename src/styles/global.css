@@ -21,6 +21,8 @@
   --ledger-accent-fg: #ffffff;
   --ledger-positive: #06764a;
   --ledger-negative: #c01f1f;
+  --ledger-attention: #8a4b00;
+  --ledger-attention-bg: #fff3d6;
   --ledger-bar: #0b0b0c;
   --ledger-bar-fg: #ffffff;
   --ledger-tile-positive: #0a7d4e;
@@ -44,6 +46,8 @@
   --color-surface-hover: var(--ledger-surface-hover);
   --color-line: var(--ledger-line);
   --color-rule: var(--ledger-rule);
+  --color-attention: var(--ledger-attention);
+  --color-attention-bg: var(--ledger-attention-bg);
   --color-bar: var(--ledger-bar);
   --color-bar-fg: var(--ledger-bar-fg);
   --color-tile-positive: var(--ledger-tile-positive);

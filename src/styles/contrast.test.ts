@@ -26,7 +26,7 @@ function ratio(a: string, b: string): number {
 
 describe.each(Object.entries(themes))('%s theme contrast', (_name, t) => {
   it('has every token', () => {
-    expect(Object.keys(t)).toHaveLength(17);
+    expect(Object.keys(t)).toHaveLength(19);
   });
 
   it.each([
@@ -39,6 +39,10 @@ describe.each(Object.entries(themes))('%s theme contrast', (_name, t) => {
     ['accent', 'canvas'],
     ['positive', 'surface'],
     ['negative', 'surface'],
+    ['attention', 'surface'],
+    ['attention', 'attention-bg'],
+    ['fg', 'attention-bg'],
+    ['muted', 'attention-bg'],
     ['accent-fg', 'accent'],
     ['accent-fg', 'accent-hover'],
     ['bar-fg', 'bar'],

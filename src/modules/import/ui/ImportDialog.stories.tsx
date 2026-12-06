@@ -83,3 +83,24 @@ export const PasteBox: Story = {
     await within(canvasElement).findByRole('textbox');
   },
 };
+
+/** Descriptions never seen before stay uncategorised: they are tinted and counted above the table. */
+const UNKNOWN_CSV = `Date,Description,Amount
+2026-11-03,Zorbo Hardware,-31.40
+2026-11-05,Quillfeather Books,-14.99
+2026-11-08,Mapleton Garage,-120.00
+2026-11-11,Supermarket,-58.10
+`;
+
+export const UncategorisedRows: Story = {
+  render,
+  play: async ({ canvasElement }) => {
+    const input = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLInputElement>('input[type="file"]');
+      if (!found) throw new Error('file input not ready');
+      return found;
+    });
+    await userEvent.upload(input, new File([UNKNOWN_CSV], 'bank-export.csv', { type: 'text/csv' }));
+    await within(canvasElement).findByText(/uncategorised · next/);
+  },
+};
