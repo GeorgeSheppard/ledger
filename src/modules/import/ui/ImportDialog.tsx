@@ -124,6 +124,8 @@ export function ImportDialog({ account, transactions, categories, onClose }: Imp
                 categories={categories}
                 onEdit={importer.setField}
                 onReset={importer.resetField}
+                forced={importer.forced}
+                onToggleForced={importer.toggleForced}
               />
             )}
 
@@ -131,9 +133,7 @@ export function ImportDialog({ account, transactions, categories, onClose }: Imp
               <p className="flex-1 text-sm text-muted">
                 {plan && plan.problems.length === 0 && (
                   <>
-                    {plural(plan.counts.new, 'new transaction')}
-                    {plan.counts.existing > 0 && ` · ${plan.counts.existing} already in account`}
-                    {plan.counts.invalid > 0 && ` · ${plan.counts.invalid} can't be read`}
+                    {plural(plan.toAdd.length, 'transaction')} to import
                     {plan.editErrors > 0 &&
                       ` · fix ${plural(plan.editErrors, 'edited row')} to import`}
                     {plan.newCategories.length > 0 &&

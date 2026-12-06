@@ -378,3 +378,21 @@ Corner Cafe
     ).toEqual([-18, -33]);
   });
 });
+
+describe('lines left out of pasted text', () => {
+  it('records balance lines so the preview can show them as skipped', () => {
+    const text = `Date Description Money out Money in Balance
+12 Oct 2026 TESCO STORES 3412 £23.45 £1,204.10
+Mon 11 Oct 2026 £5,000.00
+11 Oct 2026 NETFLIX £10.99 £1,193.11`;
+    const { table } = parsePastedText(text, { today: '2026-10-20' });
+    expect(table.rows).toHaveLength(2);
+    expect(table.leftOut).toEqual([
+      {
+        line: 3,
+        cells: ['Mon 11 Oct 2026 £5,000.00'],
+        reason: 'End-of-day balance, not a transaction',
+      },
+    ]);
+  });
+});

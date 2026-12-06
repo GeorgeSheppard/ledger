@@ -9,7 +9,17 @@ import { applyRowEdit, type RowEdit, type RowEditErrors, type RowEdits } from '.
  * transactions to add (oldest first, as the sheet is), and any categories that need creating.
  */
 
-export type PlanRowStatus = 'new' | 'existing' | 'invalid';
+export type PlanRowStatus = 'new' | 'existing' | 'invalid' | 'left-out';
+
+/**
+ * Why a row will not be imported, worked out once here so every screen says the same thing. Rows
+ * that will be imported have none.
+ */
+export interface SkipReason {
+  kind: 'duplicate' | 'unreadable' | 'left-out';
+  /** Plain-language reason, short enough to sit under the note. */
+  label: string;
+}
 
 export interface PlanRow {
   line: number;
@@ -17,6 +27,8 @@ export interface PlanRow {
   status: PlanRowStatus;
   input?: TransactionInput;
   error?: string;
+  /** Set on every row that will not be imported. */
+  skip?: SkipReason;
   /**
    * Where `input.category` came from: the file, a guess from past transactions with the same
    * note, or the user's choice in the preview. `none` when it is blank.
@@ -62,10 +74,12 @@ export function buildImportPlan(
    * What the user changed in the preview, by line. Applied before suggestions and duplicate
    * matching, so editing a date, amount or note re-checks both.
    */
-  edits: RowEdits = {}
+  edits: RowEdits = {},
+  /** Lines the user chose to import even though they match a transaction already in the account. */
+  forced: ReadonlySet<number> = new Set()
 ): ImportPlan {
   const problems = mappingProblems(mapping);
-  const counts: Record<PlanRowStatus, number> = { new: 0, existing: 0, invalid: 0 };
+  const counts: Record<PlanRowStatus, number> = { new: 0, existing: 0, invalid: 0, 'left-out': 0 };
   if (problems.length)
     return { rows: [], problems, toAdd: [], newCategories: [], editErrors: 0, counts };
 
@@ -90,19 +104,38 @@ export function buildImportPlan(
     existing
   );
   let next = 0;
-  const rows: PlanRow[] = mapped.map((r) =>
-    r.input
-      ? {
-          line: r.line,
-          cells: r.cells,
-          input: r.input,
-          categorySource: r.categorySource,
-          errors: r.errors,
-          edit: r.edit,
-          status: statuses[next++] ?? 'new',
-        }
-      : { line: r.line, cells: r.cells, error: r.error, status: 'invalid' }
-  );
+  const readable: PlanRow[] = mapped.map((r) => {
+    if (!r.input) {
+      const error = r.error ?? "Couldn't read this row";
+      return {
+        line: r.line,
+        cells: r.cells,
+        error,
+        status: 'invalid',
+        skip: { kind: 'unreadable', label: error },
+      };
+    }
+    const matched = statuses[next++] === 'existing' && !forced.has(r.line);
+    return {
+      line: r.line,
+      cells: r.cells,
+      input: r.input,
+      categorySource: r.categorySource,
+      errors: r.errors,
+      edit: r.edit,
+      status: matched ? 'existing' : 'new',
+      skip: matched
+        ? { kind: 'duplicate', label: 'Already in this account: same date and amount' }
+        : undefined,
+    };
+  });
+  const leftOut: PlanRow[] = (table.leftOut ?? []).map((l) => ({
+    line: l.line,
+    cells: l.cells,
+    status: 'left-out',
+    skip: { kind: 'left-out', label: l.reason },
+  }));
+  const rows = [...readable, ...leftOut].sort((a, b) => a.line - b.line);
   for (const r of rows) counts[r.status]++;
 
   const toAdd = rows
