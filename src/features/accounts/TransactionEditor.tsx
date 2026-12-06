@@ -12,13 +12,7 @@ import type { DraftErrors, DraftField, TransactionDraft } from '../../lib/transa
 import { cn } from '../../ui/cn';
 import { TextInput } from '../../ui/TextInput';
 import { CategoryPicker } from '../categories/CategoryPicker';
-import {
-  EDITOR_FOOTER,
-  EDITOR_PANEL,
-  ROW_GUTTER,
-  TRANSACTION_GRID,
-  TRANSACTION_GRID_STYLE,
-} from './rowStyles';
+import { EDITOR_FOOTER, EDITOR_PANEL, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
 
 interface TransactionEditorProps {
   draft: TransactionDraft;
@@ -169,7 +163,7 @@ export function TransactionEditor({
       }}
     >
       <div
-        className={cn(TRANSACTION_GRID, ROW_GUTTER, 'items-center px-3 py-2 max-md:grid-cols-2')}
+        className={cn(TRANSACTION_GRID, 'items-center py-2 max-md:grid-cols-2')}
         style={TRANSACTION_GRID_STYLE}
       >
         {COLUMN_ORDER.map((column) => (

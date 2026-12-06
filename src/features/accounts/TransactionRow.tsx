@@ -9,7 +9,7 @@ import { categoryColor } from '../../lib/categories/categories';
 import { cn } from '../../ui/cn';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { CategoryChip } from '../categories/CategoryChip';
-import { ROW_GUTTER, selectableRow, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
+import { selectableRow, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
 
 interface TransactionRowProps {
   transaction: Transaction;
@@ -123,8 +123,7 @@ export function TransactionRow({
         selected,
         cn(
           TRANSACTION_GRID,
-          ROW_GUTTER,
-          'group relative h-full select-none max-md:grid-cols-[3rem_minmax(0,1fr)_auto_0.5rem_28px] max-md:gap-x-2 max-md:px-2'
+          'group relative h-full select-none max-md:grid-cols-[3rem_minmax(0,1fr)_auto_0.5rem_28px] max-md:gap-x-2'
         )
       )}
       style={TRANSACTION_GRID_STYLE}

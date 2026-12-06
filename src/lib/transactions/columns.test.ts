@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLUMN_ORDER, EDIT_ORDER, GRID_TEMPLATE, neighbourColumn } from './columns';
+import { COLUMN_ALIGN, COLUMN_ORDER, EDIT_ORDER, GRID_TEMPLATE, neighbourColumn } from './columns';
 
 describe('transaction columns', () => {
   it('leads with total and puts amount before category', () => {
@@ -12,6 +12,10 @@ describe('transaction columns', () => {
 
   it('has one grid track per column plus the menu', () => {
     expect(GRID_TEMPLATE.split(/ (?![^(]*\))/)).toHaveLength(COLUMN_ORDER.length + 1);
+  });
+
+  it('right-aligns exactly the money columns', () => {
+    expect(COLUMN_ORDER.filter((c) => COLUMN_ALIGN[c] === 'right')).toEqual(['total', 'amount']);
   });
 
   it('finds neighbours and stops at the ends', () => {

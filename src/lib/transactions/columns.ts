@@ -13,6 +13,15 @@ export const COLUMN_ORDER: readonly TransactionColumn[] = [
   'category',
 ];
 
+/** Money columns are right-aligned in the header, rows and editor alike; the rest are left-aligned. */
+export const COLUMN_ALIGN: Record<TransactionColumn, 'left' | 'right'> = {
+  total: 'right',
+  date: 'left',
+  note: 'left',
+  amount: 'right',
+  category: 'left',
+};
+
 /** The columns that can be edited, in tab order. `total` is computed. */
 export type EditableColumn = Exclude<TransactionColumn, 'total'>;
 
