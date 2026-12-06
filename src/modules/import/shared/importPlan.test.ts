@@ -97,7 +97,9 @@ describe('buildImportPlan category suggestions', () => {
 
   it('lets an edit in the preview win over the guess', () => {
     const first = buildImportPlan(table, mapping, [], cats, index).rows[0]!;
-    const plan = buildImportPlan(table, mapping, [], cats, index, { [first.line]: '' });
+    const plan = buildImportPlan(table, mapping, [], cats, index, {
+      [first.line]: { category: '' },
+    });
     expect(plan.rows[0]?.input?.category).toBe('');
     expect(plan.rows[0]?.categorySource).toBe('edited');
   });
@@ -134,5 +136,56 @@ describe('buildImportPlan amount suggestions (bills account)', () => {
       ['Streaming', 'suggested'],
       ['', 'none'],
     ]);
+  });
+});
+
+describe('buildImportPlan row edits', () => {
+  const table = toTable(
+    parseCsv(
+      ['Date,Description,Amount', '2026-03-06,Corner Shop,-20.00', '2026-03-07,Cafe,-4.20'].join(
+        '\n'
+      )
+    )
+  );
+  const mapping = guessMapping(table);
+  const existing = [
+    { id: 1, date: '2026-03-09', amount: -20, note: 'Corner Shop', category: '' },
+  ] as never;
+  const first = buildImportPlan(table, mapping, [], []).rows[0]!.line;
+
+  it('re-runs duplicate detection with the edited date and amount', () => {
+    expect(buildImportPlan(table, mapping, existing, []).counts.existing).toBe(0);
+    const plan = buildImportPlan(table, mapping, existing, [], undefined, {
+      [first]: { date: '2026-03-09' },
+    });
+    expect(plan.rows[0]?.status).toBe('existing');
+    expect(plan.toAdd).toHaveLength(1);
+  });
+
+  it('uses the edited note and amount for category suggestions', () => {
+    const index = buildCategoryIndex([
+      { note: 'Greengrocer', category: 'Groceries', date: '2026-01-01' },
+    ]);
+    const plan = buildImportPlan(table, mapping, [], [], index, {
+      [first]: { note: 'greengrocer' },
+    });
+    expect(plan.rows[0]?.input?.category).toBe('Groceries');
+  });
+
+  it('blocks the import while an edit is unreadable', () => {
+    const plan = buildImportPlan(table, mapping, [], [], undefined, {
+      [first]: { amount: 'oops' },
+    });
+    expect(plan.editErrors).toBe(1);
+    expect(plan.rows[0]?.errors?.amount).toBeDefined();
+    expect(plan.toAdd).toHaveLength(1);
+  });
+
+  it('does not flip an edited amount when invert is on', () => {
+    const plan = buildImportPlan(table, { ...mapping, invertAmounts: true }, [], [], undefined, {
+      [first]: { amount: '-7' },
+    });
+    expect(plan.rows[0]?.input?.amount).toBe(-7);
+    expect(plan.rows[1]?.input?.amount).toBe(4.2);
   });
 });

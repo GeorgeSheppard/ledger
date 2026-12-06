@@ -2,6 +2,7 @@ import type { CategoryIndex } from '../../../lib/categories/suggest';
 import type { Category, Transaction, TransactionInput } from '../../../lib/domain/types';
 import { applyMapping, mappingProblems, type ColumnMapping, type CsvTable } from './mapping';
 import { reconcile } from './reconcile';
+import { applyRowEdit, type RowEdit, type RowEditErrors, type RowEdits } from './rowEdits';
 
 /**
  * Everything the import screen shows and does, computed in one pass: each row's status, the
@@ -21,10 +22,14 @@ export interface PlanRow {
    * note, or the user's choice in the preview. `none` when it is blank.
    */
   categorySource?: 'file' | 'suggested' | 'edited' | 'none';
+  /**
+   * Edits the user typed that cannot be read. The row still shows the file's value for that
+   * field, but is left out of `toAdd` until the edit is fixed.
+   */
+  errors?: RowEditErrors;
+  /** The raw text the user typed, so the cells can show it even when it is unreadable. */
+  edit?: RowEdit;
 }
-
-/** Categories the user picked in the preview, by `PlanRow.line`. */
-export type CategoryOverrides = Readonly<Record<number, string>>;
 
 export interface ImportPlan {
   rows: PlanRow[];
@@ -33,6 +38,8 @@ export interface ImportPlan {
   toAdd: TransactionInput[];
   /** Category names used by new rows that are not in the category list yet. */
   newCategories: string[];
+  /** Rows with an unreadable edit. While this is above zero the import should not go ahead. */
+  editErrors: number;
   counts: Record<PlanRowStatus, number>;
 }
 
@@ -51,23 +58,31 @@ export function buildImportPlan(
   categories: readonly Category[],
   /** Fills blank categories from past transactions with the same note, or failing that the same amount in this account. */
   suggestions?: CategoryIndex,
-  overrides: CategoryOverrides = {}
+  /**
+   * What the user changed in the preview, by line. Applied before suggestions and duplicate
+   * matching, so editing a date, amount or note re-checks both.
+   */
+  edits: RowEdits = {}
 ): ImportPlan {
   const problems = mappingProblems(mapping);
   const counts: Record<PlanRowStatus, number> = { new: 0, existing: 0, invalid: 0 };
-  if (problems.length) return { rows: [], problems, toAdd: [], newCategories: [], counts };
+  if (problems.length)
+    return { rows: [], problems, toAdd: [], newCategories: [], editErrors: 0, counts };
 
   const mapped = applyMapping(table, mapping).map((row) => {
     if (!row.input) return row;
-    const fromFile = canonicalCategory(row.input.category, categories);
-    const edited = overrides[row.line];
-    const guess =
-      fromFile === '' ? suggestions?.suggest(row.input.note, row.input.amount) : undefined;
+    const edit = edits[row.line];
+    const applied = applyRowEdit(row.input, edit);
+    const input = applied.input;
+    const fromFile = canonicalCategory(input.category, categories);
+    const edited = edit?.category;
+    const guess = fromFile === '' ? suggestions?.suggest(input.note, input.amount) : undefined;
     const category =
       edited !== undefined ? canonicalCategory(edited, categories) : (guess ?? fromFile);
     const categorySource: PlanRow['categorySource'] =
       edited !== undefined ? 'edited' : guess ? 'suggested' : category ? 'file' : 'none';
-    return { ...row, input: { ...row.input, category }, categorySource };
+    const errors = Object.keys(applied.errors).length ? applied.errors : undefined;
+    return { ...row, input: { ...input, category }, categorySource, errors, edit };
   });
   const valid = mapped.filter((r) => r.input);
   const statuses = reconcile(
@@ -82,6 +97,8 @@ export function buildImportPlan(
           cells: r.cells,
           input: r.input,
           categorySource: r.categorySource,
+          errors: r.errors,
+          edit: r.edit,
           status: statuses[next++] ?? 'new',
         }
       : { line: r.line, cells: r.cells, error: r.error, status: 'invalid' }
@@ -89,7 +106,7 @@ export function buildImportPlan(
   for (const r of rows) counts[r.status]++;
 
   const toAdd = rows
-    .filter((r) => r.status === 'new')
+    .filter((r) => r.status === 'new' && !r.errors)
     .map((r) => r.input!)
     .sort((a, b) => a.date.localeCompare(b.date));
 
@@ -98,7 +115,9 @@ export function buildImportPlan(
     (name) => name !== '' && !known.has(name)
   );
 
-  return { rows, problems, toAdd, newCategories, counts };
+  const editErrors = rows.filter((r) => r.errors).length;
+
+  return { rows, problems, toAdd, newCategories, editErrors, counts };
 }
 
 /** The category list with `names` appended, each given a colour from a fixed palette. */
