@@ -1,3 +1,4 @@
+import { ReadoutSlot } from '../shared/ReadoutSlot';
 import type { Chart, ChartData, ChartOptions, ChartType, Plugin } from 'chart.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Line } from 'react-chartjs-2';
@@ -160,10 +161,16 @@ export function AccountsChart({ series, lines, showNetWorth, onSelectPeriod }: A
 
   return (
     <div>
-      <div
-        className="mb-2 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"
-        aria-live="off"
-      >
+      <div className="relative h-64 w-full cursor-crosshair">
+        <Line
+          data={data}
+          options={options}
+          plugins={[plugin, guide]}
+          aria-label="Balances over time"
+          role="img"
+        />
+      </div>
+      <ReadoutSlot className="mt-2 flex flex-wrap content-start items-center gap-x-4 gap-y-1">
         {hovered && hover != null ? (
           <>
             <span className="font-medium text-fg">{hovered.label}</span>
@@ -183,16 +190,7 @@ export function AccountsChart({ series, lines, showNetWorth, onSelectPeriod }: A
         ) : (
           'Hover to see values. Drag across the graph to zoom in to those dates.'
         )}
-      </div>
-      <div className="relative h-64 w-full cursor-crosshair">
-        <Line
-          data={data}
-          options={options}
-          plugins={[plugin, guide]}
-          aria-label="Balances over time"
-          role="img"
-        />
-      </div>
+      </ReadoutSlot>
     </div>
   );
 }
