@@ -39,6 +39,7 @@ import {
   type TransactionFilters,
 } from '../../lib/transactions/filters';
 import {
+  checkboxSelection,
   clickSelection,
   moveSelection,
   noSelection,
@@ -68,7 +69,7 @@ import {
   TransactionFilterPanel,
 } from './TransactionFilterPanel';
 import { TransactionRow } from './TransactionRow';
-import { MONTH_HEIGHT, ROW_HEIGHT, TRANSACTION_GRID } from './rowStyles';
+import { MONTH_HEIGHT, ROW_GUTTER, ROW_HEIGHT, TRANSACTION_GRID } from './rowStyles';
 import { useAccountActions } from './useAccountsData';
 
 interface TransactionTableProps {
@@ -114,8 +115,8 @@ function stickyHeight(): number {
 
 /**
  * The account's transactions, newest first and grouped by month until a column is sorted.
- * A click selects a row; clicking the row that is the only one selected (or double-clicking) edits
- * it. Ctrl/⌘+click and Shift+click extend the selection, J/K or the arrow keys move it, Shift+A selects everything
+ * A click on a cell edits it. A checkbox at the left of each row (shown on hover) selects it, and
+ * Shift+clicking another checkbox selects the range. Ctrl/⌘+click and Shift+click on a cell also extend the selection, J/K or the arrow keys move it, Shift+A selects everything
  * shown and Delete removes the selection. The search box and filter panel narrow the list; the menu
  * at the end of each row has the common "show me…" actions.
  *
@@ -378,9 +379,16 @@ export function TransactionTable({
 
   const activate = (transaction: Transaction, field: DraftField, modifiers: ClickModifiers) => {
     if (modifiers.toggle || modifiers.range) return select(transaction, modifiers);
-    if (selectedSet.has(transaction.id) && selection.ids.length === 1)
-      return void open(transaction, field);
-    select(transaction, {});
+    // A plain click on a cell edits it straight away; selecting is the checkbox's job.
+    void open(transaction, field);
+  };
+
+  const toggleRow = (transaction: Transaction, range: boolean) => {
+    if (saving) return;
+    const apply = () =>
+      setSelection((s) => checkboxSelection(s, shownIds, transaction.id, { range }));
+    if (!isEditing) return apply();
+    void commit().then(apply);
   };
 
   const sortBy = (key: SortKey) => setSort((current) => nextSort(current, key));
@@ -600,6 +608,8 @@ export function TransactionTable({
           categories={categories}
           selected={selectedSet.has(transaction.id)}
           onActivate={activate}
+          onToggle={toggleRow}
+          selecting={selection.ids.length > 0}
           menuItems={menuFor(transaction)}
           accountName={mixed ? accountNames.get(transaction.accountId) : undefined}
         />
@@ -783,6 +793,7 @@ export function TransactionTable({
       <div
         className={cn(
           TRANSACTION_GRID,
+          ROW_GUTTER,
           'sticky top-[calc(var(--ledger-bar-height,0px)+var(--ledger-toolbar-height,0px))] z-10 bg-canvas',
           'border-y-2 border-rule px-3 py-2 text-xs font-bold tracking-wide text-fg uppercase max-md:hidden'
         )}
