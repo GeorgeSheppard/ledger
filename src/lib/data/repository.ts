@@ -47,5 +47,6 @@ export interface LedgerRepository {
 
   /** The paychecks saved in the `Paychecks` tab, or `null` if none were saved yet. */
   getPaychecks(): Promise<JsonValue | null>;
-  savePaychecks(config: JsonValue | null): Promise<void>;
+  /** `label` names the undo step; defaults to "Edit paychecks". */
+  savePaychecks(config: JsonValue | null, label?: string): Promise<void>;
 }

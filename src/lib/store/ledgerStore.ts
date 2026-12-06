@@ -264,8 +264,8 @@ export class LedgerStore implements LedgerRepository {
     return structuredClone(this.snapshot.paychecks);
   }
 
-  async savePaychecks(config: JsonValue | null): Promise<void> {
-    this.apply(edit.setPaychecks(this.current, config), 'Edit paychecks');
+  async savePaychecks(config: JsonValue | null, label = 'Edit paychecks'): Promise<void> {
+    this.apply(edit.setPaychecks(this.current, config), label);
   }
 
   // --- Internals ---

@@ -198,12 +198,21 @@ interface PaycheckEditorProps {
   isNew: boolean;
   /** Everything already saved, for suggested names. */
   list: PaycheckList;
+  /** Put the cursor in the date field on open, e.g. for a duplicate whose date needs changing. */
+  focusDate?: boolean;
   onSave(paycheck: Paycheck): void;
   onCancel(): void;
 }
 
 /** Modal for one payslip: income lines, deductions and the take-home pay they leave. */
-export function PaycheckEditor({ paycheck, isNew, list, onSave, onCancel }: PaycheckEditorProps) {
+export function PaycheckEditor({
+  paycheck,
+  isNew,
+  list,
+  focusDate,
+  onSave,
+  onCancel,
+}: PaycheckEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(() => toDraft(paycheck));
   const [focus, setFocus] = useState<Focus | null>(null);
@@ -301,6 +310,7 @@ export function PaycheckEditor({ paycheck, isNew, list, onSave, onCancel }: Payc
           <TextInput
             id={`${id}-date`}
             type="date"
+            autoFocus={focusDate}
             value={draft.date}
             aria-invalid={showProblem && !!problem && problem.includes('date') ? true : undefined}
             onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
