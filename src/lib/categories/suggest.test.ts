@@ -47,3 +47,46 @@ describe('buildCategoryIndex', () => {
     expect(buildCategoryIndex(rows).suggest('X')).toBe('A');
   });
 });
+
+describe('buildCategoryIndex amount fallback', () => {
+  const bill = (amount: number, category: string) => ({ amount, category });
+
+  it('suggests the category of a unique amount when the note is unknown', () => {
+    const index = buildCategoryIndex([], [bill(-83.17, 'Energy'), bill(-12.99, 'Streaming')]);
+    expect(index.suggest('DD REF 99812', -83.17)).toBe('Energy');
+  });
+
+  it('matches to the cent, sign included', () => {
+    const index = buildCategoryIndex([], [bill(-12.1, 'Water')]);
+    expect(index.suggest('x', -12.1)).toBe('Water');
+    expect(index.suggest('x', -12.11)).toBeUndefined();
+    expect(index.suggest('x', 12.1)).toBeUndefined();
+  });
+
+  it('agrees when the same amount repeats with one category', () => {
+    const index = buildCategoryIndex([], [bill(-40, 'Gym'), bill(-40, 'Gym')]);
+    expect(index.suggest('x', -40)).toBe('Gym');
+  });
+
+  it('gives no guess when an amount maps to several categories', () => {
+    const index = buildCategoryIndex([], [bill(-40, 'Gym'), bill(-40, 'Gym'), bill(-40, 'Fuel')]);
+    expect(index.suggest('x', -40)).toBeUndefined();
+  });
+
+  it('ignores uncategorised history', () => {
+    const index = buildCategoryIndex([], [bill(-40, ''), bill(-40, 'Gym')]);
+    expect(index.suggest('x', -40)).toBe('Gym');
+  });
+
+  it('prefers a note match over the amount', () => {
+    const index = buildCategoryIndex(
+      [{ note: 'Gym Ltd', category: 'Fitness', date: '2026-01-01' }],
+      [bill(-40, 'Fuel')]
+    );
+    expect(index.suggest('gym ltd', -40)).toBe('Fitness');
+  });
+
+  it('does nothing without an amount', () => {
+    expect(buildCategoryIndex([], [bill(-40, 'Gym')]).suggest('x')).toBeUndefined();
+  });
+});

@@ -36,10 +36,11 @@ export interface PastedSource {
 export function useImport(accountId: number, existing: Transaction[], categories: Category[]) {
   const mutate = useLedgerMutation();
   const { transactionsByAccount } = useLedger();
-  // Past transactions from every account, so a shop seen in one account is known in the others.
+  // Past transactions from every account, so a shop seen in one account is known in the others;
+  // amounts are only matched within this account.
   const suggestions = useMemo(
-    () => buildCategoryIndex(Object.values(transactionsByAccount).flat()),
-    [transactionsByAccount]
+    () => buildCategoryIndex(Object.values(transactionsByAccount).flat(), existing),
+    [transactionsByAccount, existing]
   );
   const [overrides, setOverrides] = useState<CategoryOverrides>({});
 

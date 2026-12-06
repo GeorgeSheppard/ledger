@@ -49,7 +49,7 @@ export function buildImportPlan(
   mapping: ColumnMapping,
   existing: readonly Transaction[],
   categories: readonly Category[],
-  /** Fills blank categories from past transactions with the same note. */
+  /** Fills blank categories from past transactions with the same note, or failing that the same amount in this account. */
   suggestions?: CategoryIndex,
   overrides: CategoryOverrides = {}
 ): ImportPlan {
@@ -61,7 +61,7 @@ export function buildImportPlan(
     if (!row.input) return row;
     const fromFile = canonicalCategory(row.input.category, categories);
     const edited = overrides[row.line];
-    const guess = fromFile === '' ? suggestions?.suggest(row.input.note) : undefined;
+    const guess = fromFile === '' ? suggestions?.suggest(row.input.note, row.input.amount) : undefined;
     const category =
       edited !== undefined ? canonicalCategory(edited, categories) : (guess ?? fromFile);
     const categorySource: PlanRow['categorySource'] =

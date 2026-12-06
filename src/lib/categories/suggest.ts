@@ -1,14 +1,23 @@
 import type { Transaction } from '../domain/types';
 
 /**
- * Guesses the category of a new transaction from past ones. Transactions are grouped by note
- * (trimmed, case-insensitive, exact match) across every account, and the group's most common
- * category wins. Rows without a category are ignored, and a note never seen before gets no guess.
+ * Guesses the category of a new transaction from past ones, in this order:
+ * 1. Note: past transactions (every account) grouped by trimmed, case-insensitive exact note; the
+ *    most common category wins.
+ * 2. Amount: when the note gives nothing, an exact amount (to the cent, sign included) seen in the
+ *    target account's own categorised history. Only used when every such past transaction has the
+ *    same category; if the amount maps to several categories there is no guess.
+ * Rows without a category are ignored throughout.
  */
 
 export interface CategoryIndex {
   /** The most common category for `note`, or `undefined` if no past transaction has it. */
-  suggest(note: string): string | undefined;
+  suggest(note: string, amount?: number): string | undefined;
+}
+
+/** Amounts compare in whole cents so `12.10` and `12.1` match and float noise does not. */
+export function amountKey(amount: number): number {
+  return Math.round(amount * 100);
 }
 
 export function noteKey(note: string): string {
@@ -26,8 +35,20 @@ interface Tally {
  * answer never depends on the order of `past`.
  */
 export function buildCategoryIndex(
-  past: readonly Pick<Transaction, 'note' | 'category' | 'date'>[]
+  past: readonly Pick<Transaction, 'note' | 'category' | 'date'>[],
+  /** The account being imported into; its amounts drive the amount fallback. */
+  accountPast: readonly Pick<Transaction, 'amount' | 'category'>[] = []
 ): CategoryIndex {
+  const byAmount = new Map<number, Set<string>>();
+  for (const { amount, category } of accountPast) {
+    const name = category.trim();
+    if (!name) continue;
+    const key = amountKey(amount);
+    const names = byAmount.get(key) ?? new Set<string>();
+    names.add(name);
+    byAmount.set(key, names);
+  }
+
   const byNote = new Map<string, Map<string, Tally>>();
   for (const { note, category, date } of past) {
     const name = category.trim();
@@ -49,5 +70,12 @@ export function buildCategoryIndex(
     );
     best.set(key, ranked[0]![0]);
   }
-  return { suggest: (note) => best.get(noteKey(note)) };
+  return {
+    suggest(note, amount) {
+      const byNote = best.get(noteKey(note));
+      if (byNote !== undefined || amount === undefined) return byNote;
+      const names = byAmount.get(amountKey(amount));
+      return names?.size === 1 ? [...names][0] : undefined;
+    },
+  };
 }

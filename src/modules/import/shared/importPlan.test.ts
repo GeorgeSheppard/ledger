@@ -102,3 +102,34 @@ describe('buildImportPlan category suggestions', () => {
     expect(plan.rows[0]?.categorySource).toBe('edited');
   });
 });
+
+describe('buildImportPlan amount suggestions (bills account)', () => {
+  const table = toTable(
+    parseCsv(
+      [
+        'Date,Description,Amount,Category',
+        '01/03/2026,DD NORTHWIND POWER 7731,-83.17,',
+        '02/03/2026,DD HILLTOP BROADBAND 0042,-31.50,',
+        '03/03/2026,CARD PURCHASE 55,-31.50,',
+        '04/03/2026,UNKNOWN THING,-9.99,',
+      ].join('\n')
+    ),
+    true
+  );
+  const history = [
+    { amount: -83.17, category: 'Energy' },
+    { amount: -31.5, category: 'Internet' },
+    { amount: -31.5, category: 'Fuel' },
+  ];
+  const index = buildCategoryIndex([], history);
+
+  it('uses a unique amount, skips an ambiguous one and leaves unseen amounts blank', () => {
+    const plan = buildImportPlan(table, guessMapping(table), [], [], index);
+    expect(plan.rows.map((r) => [r.input?.category, r.categorySource])).toEqual([
+      ['Energy', 'suggested'],
+      ['', 'none'],
+      ['', 'none'],
+      ['', 'none'],
+    ]);
+  });
+});
