@@ -122,7 +122,8 @@ export function ImportDialog({ account, transactions, categories, onClose }: Imp
               <ImportPreview
                 plan={plan}
                 categories={categories}
-                onCategoryChange={importer.setCategory}
+                onEdit={importer.setField}
+                onReset={importer.resetField}
               />
             )}
 
@@ -133,6 +134,8 @@ export function ImportDialog({ account, transactions, categories, onClose }: Imp
                     {plural(plan.counts.new, 'new transaction')}
                     {plan.counts.existing > 0 && ` · ${plan.counts.existing} already in account`}
                     {plan.counts.invalid > 0 && ` · ${plan.counts.invalid} can't be read`}
+                    {plan.editErrors > 0 &&
+                      ` · fix ${plural(plan.editErrors, 'edited row')} to import`}
                     {plan.newCategories.length > 0 &&
                       ` · adds ${plan.newCategories.length === 1 ? 'category' : 'categories'} ${plan.newCategories.join(', ')}`}
                   </>
@@ -151,7 +154,9 @@ export function ImportDialog({ account, transactions, categories, onClose }: Imp
               <ActionButton
                 shortcut="import.confirm"
                 variant="primary"
-                disabled={!plan || plan.toAdd.length === 0 || importer.importing}
+                disabled={
+                  !plan || plan.toAdd.length === 0 || plan.editErrors > 0 || importer.importing
+                }
                 onAction={() => void importer.confirm().then((added) => added && onClose())}
               >
                 {importer.importing

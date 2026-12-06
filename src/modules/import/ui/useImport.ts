@@ -9,12 +9,13 @@ import {
   type ParsedImport,
 } from '..';
 import { buildCategoryIndex } from '../../../lib/categories/suggest';
+import { buildImportPlan, withNewCategories, type ImportPlan } from '../shared/importPlan';
 import {
-  buildImportPlan,
-  type CategoryOverrides,
-  withNewCategories,
-  type ImportPlan,
-} from '../shared/importPlan';
+  withFieldEdit,
+  withoutFieldEdit,
+  type EditableField,
+  type RowEdits,
+} from '../shared/rowEdits';
 import { guessMapping, toTable, type ColumnMapping } from '../shared/mapping';
 import { useLedger, useLedgerMutation } from '../../../state/ledgerData';
 
@@ -42,7 +43,7 @@ export function useImport(accountId: number, existing: Transaction[], categories
     () => buildCategoryIndex(Object.values(transactionsByAccount).flat(), existing),
     [transactionsByAccount, existing]
   );
-  const [overrides, setOverrides] = useState<CategoryOverrides>({});
+  const [overrides, setOverrides] = useState<RowEdits>({});
 
   const [parsed, setParsed] = useState<ParsedImport | null>(null);
   const [source, setSource] = useState<{ importer: Importer; input: ImportInput } | null>(null);
@@ -161,9 +162,12 @@ export function useImport(accountId: number, existing: Transaction[], categories
     file,
     mapping,
     setMapping,
-    /** Sets the category of the preview row on `line`, replacing the guess. */
-    setCategory: (line: number, category: string) =>
-      setOverrides((o) => ({ ...o, [line]: category })),
+    /** Sets one field of the preview row on `line`, replacing what the file said (or the guess). */
+    setField: (line: number, field: EditableField, value: string) =>
+      setOverrides((o) => withFieldEdit(o, line, field, value)),
+    /** Drops the edit of one field, going back to the file's value. */
+    resetField: (line: number, field: EditableField) =>
+      setOverrides((o) => withoutFieldEdit(o, line, field)),
     setHasHeader,
     plan,
     error,

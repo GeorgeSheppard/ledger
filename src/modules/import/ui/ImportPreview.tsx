@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Category } from '../../../lib/domain/types';
-import type { ImportPlan, PlanRowStatus } from '../shared/importPlan';
+import type { ImportPlan, PlanRow, PlanRowStatus } from '../shared/importPlan';
+import { neighbourCell, type CellRef } from '../shared/previewNav';
+import type { EditableField } from '../shared/rowEdits';
+import { amountToInput } from '../../../lib/transactions/amount';
 import { useShortcut } from '../../../state/shortcuts';
-import { Badge } from '../../../ui/Badge';
 import { Card } from '../../../ui/Card';
 import { cn } from '../../../ui/cn';
 import { Kbd } from '../../../ui/Kbd';
 import { Select } from '../../../ui/Select';
-import { formatAmount, formatDate } from './format';
+import { TextInput } from '../../../ui/TextInput';
+import { Tooltip } from '../../../ui/Tooltip';
 
 type Filter = 'all' | PlanRowStatus;
 
@@ -17,12 +20,6 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'existing', label: 'Already in account' },
   { id: 'invalid', label: "Can't read" },
 ];
-
-const STATUS: Record<PlanRowStatus, { label: string; tone: 'accent' | 'neutral' | 'negative' }> = {
-  new: { label: 'New', tone: 'accent' },
-  existing: { label: 'Already in account', tone: 'neutral' },
-  invalid: { label: "Can't read", tone: 'negative' },
-};
 
 const CELL = 'border-b border-line px-3 py-2 align-top';
 
@@ -35,16 +32,86 @@ function categoryOptions(categories: readonly Category[], current: string): stri
   return current && !names.includes(current) ? [...names, current] : names;
 }
 
-/** Every row of the file with what will happen to it. `f` cycles the filter. */
+/** Which cell an element is, read from its `data-cell="line:field"`. */
+function cellOf(element: HTMLElement): CellRef | null {
+  const [line, field] = (element.dataset.cell ?? '').split(':');
+  return line && field ? { line: Number(line), field: field as EditableField } : null;
+}
+
+/** The text a cell starts with: what the user typed, else the row's current value. */
+function cellText(row: PlanRow, field: EditableField): string {
+  const typed = row.edit?.[field];
+  if (typed !== undefined) return typed;
+  const input = row.input!;
+  return field === 'amount' ? amountToInput(input.amount) : String(input[field]);
+}
+
+/** A plain text cell that applies each keystroke straight away, with its error underneath. */
+function PreviewInput({
+  row,
+  field,
+  onEdit,
+  align,
+  placeholder,
+}: {
+  row: PlanRow;
+  field: 'date' | 'note' | 'amount';
+  onEdit(line: number, field: EditableField, value: string): void;
+  align?: 'right';
+  placeholder?: string;
+}) {
+  const error = field === 'note' ? undefined : row.errors?.[field];
+  const errorId = `import-${row.line}-${field}-error`;
+  return (
+    <>
+      <TextInput
+        data-cell={`${row.line}:${field}`}
+        aria-label={`${field[0]!.toUpperCase()}${field.slice(1)} for line ${row.line}`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        value={cellText(row, field)}
+        placeholder={placeholder}
+        inputMode={field === 'amount' ? 'decimal' : undefined}
+        onChange={(e) => onEdit(row.line, field, e.target.value)}
+        className={cn(
+          'h-8 border-transparent bg-transparent tabular-nums hover:border-rule',
+          align === 'right' && 'text-right',
+          field === 'amount' &&
+            !error &&
+            (row.status === 'existing'
+              ? 'text-muted'
+              : row.input!.amount < 0
+                ? 'text-negative'
+                : 'text-positive')
+        )}
+      />
+      {error && (
+        <span id={errorId} className="mt-0.5 block text-xs text-negative">
+          {error}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * Every row of the file, editable in place. Existing rows are dimmed with a marker instead of a
+ * status column; the filter tabs above say how many of each kind there are. `f` cycles the filter.
+ * Enter or Down moves to the same cell one row down, Up or Shift+Enter up, Esc undoes the cell.
+ */
 export function ImportPreview({
   plan,
   categories,
-  onCategoryChange,
+  onEdit,
+  onReset,
 }: {
   plan: ImportPlan;
   /** Offered in each new row's category dropdown. */
   categories: readonly Category[];
-  onCategoryChange(line: number, category: string): void;
+  /** Every cell is edited live: each change is applied as it is typed. */
+  onEdit(line: number, field: EditableField, value: string): void;
+  /** Esc in a cell: go back to the file's value. */
+  onReset(line: number, field: EditableField): void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   useShortcut('import.filter', () =>
@@ -53,7 +120,11 @@ export function ImportPreview({
     )
   );
 
+  const table = useRef<HTMLTableElement>(null);
   const rows = plan.rows.filter((r) => filter === 'all' || r.status === filter);
+  const visible = rows.slice(0, ROW_LIMIT);
+  // Only readable rows have cells to move between.
+  const shown = visible.filter((r) => r.input).map((r) => r.line);
   const count = (id: Filter) => (id === 'all' ? plan.rows.length : plan.counts[id]);
 
   return (
@@ -80,34 +151,79 @@ export function ImportPreview({
       </div>
 
       <Card className="max-h-[60vh] overflow-auto">
-        <table className="w-full border-collapse text-sm [&_tbody_tr:last-child_td]:border-b-0">
+        <table
+          className="w-full border-collapse text-sm [&_tbody_tr:last-child_td]:border-b-0"
+          onKeyDown={(event) => {
+            const target = event.target as HTMLElement;
+            const from = cellOf(target);
+            if (!from || target.tagName !== 'INPUT') return;
+            if (event.key === 'Escape') {
+              onReset(from.line, from.field);
+              event.stopPropagation();
+              return;
+            }
+            const next = neighbourCell(shown, from, event.key, event.shiftKey);
+            if (!next) return;
+            event.preventDefault();
+            table.current
+              ?.querySelector<HTMLElement>(`[data-cell="${next.line}:${next.field}"]`)
+              ?.focus();
+          }}
+          ref={table}
+        >
           <thead className="sticky top-0 bg-surface text-left text-xs text-muted">
             <tr>
               <th className={cn(CELL, 'w-px text-right font-semibold')}>Line</th>
               <th className={cn(CELL, 'font-semibold')}>Date</th>
               <th className={cn(CELL, 'font-semibold')}>Note</th>
-              <th className={cn(CELL, 'font-semibold')}>Category</th>
               <th className={cn(CELL, 'text-right font-semibold')}>Amount</th>
-              <th className={cn(CELL, 'font-semibold')}>Status</th>
+              <th className={cn(CELL, 'font-semibold')}>Category</th>
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, ROW_LIMIT).map((row) => (
+            {visible.map((row) => (
               <tr key={row.line} className={cn(row.status === 'existing' && 'text-muted')}>
                 <td className={cn(CELL, 'text-right text-xs text-muted tabular-nums')}>
-                  {row.line}
+                  <span className="inline-flex items-center gap-1.5">
+                    {row.status === 'existing' && (
+                      <Tooltip content="Already in this account, so it will be skipped. Edit the date or amount if it is a different transaction.">
+                        <span
+                          tabIndex={0}
+                          role="img"
+                          aria-label="Already in account"
+                          className="cursor-help rounded-sm text-muted outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          ⧉
+                        </span>
+                      </Tooltip>
+                    )}
+                    {row.line}
+                  </span>
                 </td>
                 {row.input ? (
                   <>
-                    <td className={cn(CELL, 'whitespace-nowrap')}>{formatDate(row.input.date)}</td>
-                    <td className={cn(CELL, 'max-w-[32ch]')}>{row.input.note}</td>
+                    <td className={cn(CELL, 'w-36')}>
+                      <PreviewInput
+                        row={row}
+                        field="date"
+                        onEdit={onEdit}
+                        placeholder="YYYY-MM-DD"
+                      />
+                    </td>
+                    <td className={cn(CELL, 'min-w-48')}>
+                      <PreviewInput row={row} field="note" onEdit={onEdit} />
+                    </td>
+                    <td className={cn(CELL, 'w-32')}>
+                      <PreviewInput row={row} field="amount" onEdit={onEdit} align="right" />
+                    </td>
                     <td className={CELL}>
                       {row.status === 'new' ? (
                         <div className="flex items-center gap-2">
                           <Select
+                            data-cell={`${row.line}:category`}
                             aria-label={`Category for line ${row.line}`}
                             value={row.input.category}
-                            onChange={(e) => onCategoryChange(row.line, e.target.value)}
+                            onChange={(e) => onEdit(row.line, 'category', e.target.value)}
                           >
                             <option value="">Uncategorised</option>
                             {categoryOptions(categories, row.input.category).map((name) => (
@@ -129,19 +245,6 @@ export function ImportPreview({
                         row.input.category
                       )}
                     </td>
-                    <td
-                      className={cn(
-                        CELL,
-                        'text-right whitespace-nowrap tabular-nums',
-                        row.status === 'existing'
-                          ? 'text-muted'
-                          : row.input.amount < 0
-                            ? 'text-negative'
-                            : 'text-positive'
-                      )}
-                    >
-                      {formatAmount(row.input.amount)}
-                    </td>
                   </>
                 ) : (
                   <td colSpan={4} className={cn(CELL, 'text-negative')}>
@@ -151,14 +254,11 @@ export function ImportPreview({
                     </span>
                   </td>
                 )}
-                <td className={CELL}>
-                  <Badge tone={STATUS[row.status].tone}>{STATUS[row.status].label}</Badge>
-                </td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={6} className={cn(CELL, 'text-center text-muted')}>
+                <td colSpan={5} className={cn(CELL, 'text-center text-muted')}>
                   No rows here.
                 </td>
               </tr>
