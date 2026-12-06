@@ -72,7 +72,12 @@ import {
   TransactionFilterPanel,
 } from './TransactionFilterPanel';
 import { TransactionRow } from './TransactionRow';
-import { COLUMN_ORDER, EDIT_ORDER, type TransactionColumn } from '../../lib/transactions/columns';
+import {
+  COLUMN_ALIGN,
+  COLUMN_ORDER,
+  EDIT_ORDER,
+  type TransactionColumn,
+} from '../../lib/transactions/columns';
 import { buildCategoryIndex } from '../../lib/categories/suggest';
 import {
   applyAutofill,
@@ -80,13 +85,7 @@ import {
   type AutofillState,
   type Suggest,
 } from '../../lib/transactions/autofill';
-import {
-  MONTH_HEIGHT,
-  ROW_GUTTER,
-  ROW_HEIGHT,
-  TRANSACTION_GRID,
-  TRANSACTION_GRID_STYLE,
-} from './rowStyles';
+import { MONTH_HEIGHT, ROW_HEIGHT, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
 import { useAccountActions } from './useAccountsData';
 
 interface TransactionTableProps {
@@ -115,16 +114,17 @@ interface Editing {
   autofill: AutofillState;
 }
 
-const COLUMN_LABELS: Record<TransactionColumn, { label: string; align?: 'right' }> = {
+const COLUMN_LABELS: Record<TransactionColumn, { label: string }> = {
   date: { label: 'Date' },
   note: { label: 'Note' },
-  amount: { label: 'Amount', align: 'right' },
-  total: { label: 'Total', align: 'right' },
+  amount: { label: 'Amount' },
+  total: { label: 'Total' },
   category: { label: 'Category' },
 };
-const COLUMNS: { key: SortKey; label: string; align?: 'right' }[] = COLUMN_ORDER.map((key) => ({
+const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right' }[] = COLUMN_ORDER.map((key) => ({
   key,
   ...COLUMN_LABELS[key],
+  align: COLUMN_ALIGN[key],
 }));
 
 /** Height of what sticks above the list: the app's top bar (published by the AppShell), then our own toolbar and column headings. */
@@ -905,9 +905,8 @@ export function TransactionTable({
       <div
         className={cn(
           TRANSACTION_GRID,
-          ROW_GUTTER,
           'sticky top-[calc(var(--ledger-bar-height,0px)+var(--ledger-toolbar-height,0px))] z-10 bg-canvas',
-          'border-y-2 border-rule px-3 py-2 text-xs font-bold tracking-wide text-fg uppercase max-md:hidden'
+          'border-y-2 border-t-rule border-b-rule py-2 text-xs font-bold tracking-wide text-fg uppercase max-md:hidden'
         )}
         ref={columnsRef}
         style={TRANSACTION_GRID_STYLE}
