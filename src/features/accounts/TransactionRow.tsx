@@ -7,7 +7,8 @@ import type { DraftField } from '../../lib/transactions/draft';
 import type { ClickModifiers } from '../../lib/transactions/selection';
 import { categoryColor } from '../../lib/categories/categories';
 import { cn } from '../../ui/cn';
-import { Menu, type MenuItem } from '../../ui/Menu';
+import type { MenuItem } from '../../ui/Menu';
+import { MoreButton } from '../../ui/MoreButton';
 import { CategoryChip } from '../categories/CategoryChip';
 import { selectableRow, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
 
@@ -153,7 +154,7 @@ export function TransactionRow({
         <Fragment key={column}>{cells[column]}</Fragment>
       ))}
       <div role="cell" className="flex justify-end">
-        <Menu label={`Actions for ${transaction.note || 'transaction'}`} items={menuItems} />
+        <MoreButton label={`Actions for ${transaction.note || 'transaction'}`} items={menuItems} />
       </div>
     </div>
   );

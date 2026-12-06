@@ -16,6 +16,8 @@ import { useShortcut } from '../../state/shortcuts';
 import { ActionButton } from '../../ui/ActionButton';
 import { Card } from '../../ui/Card';
 import { ContextMenu, type ContextMenuState } from '../../ui/ContextMenu';
+import type { MenuItem } from '../../ui/Menu';
+import { MoreButton } from '../../ui/MoreButton';
 import { Page } from '../../ui/Page';
 import { cn } from '../../ui/cn';
 import { PaycheckBreakdown } from './PaycheckBreakdown';
@@ -27,12 +29,14 @@ function PaycheckCard({
   selected,
   onSelect,
   onEdit,
+  menuItems,
   onContextMenu,
 }: {
   paycheck: Paycheck;
   selected: boolean;
   onSelect(): void;
   onEdit(): void;
+  menuItems: readonly MenuItem[];
   onContextMenu(x: number, y: number): void;
 }) {
   const label = `${formatDay(paycheck.date)} ${yearOf(paycheck.date)}`;
@@ -44,7 +48,7 @@ function PaycheckCard({
       role="button"
       aria-label={`Edit paycheck from ${label}`}
       className={cn(
-        'cursor-pointer p-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+        'group cursor-pointer p-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         selected && 'outline-2 outline-offset-2 outline-accent'
       )}
       // Focusing selects, so Enter (the paychecks.edit shortcut) edits the focused card.
@@ -65,6 +69,7 @@ function PaycheckCard({
             <span className="ml-2 text-xs font-normal text-muted">{paycheck.taxCode}</span>
           )}
         </h2>
+        <MoreButton label={`Actions for paycheck from ${label}`} items={menuItems} revealOnHover />
       </div>
       <PaycheckBreakdown paycheck={paycheck} />
     </Card>
@@ -161,6 +166,13 @@ export function PaychecksPage() {
   useShortcut('paychecks.delete', () => remove(current), browsing && !!current);
   useShortcut('paychecks.deleteBackspace', () => remove(current), browsing && !!current);
 
+  /** Shared by the right-click menu and each card's ⋯ button. */
+  const menuItemsFor = (paycheck: Paycheck): MenuItem[] => [
+    { label: 'Edit', onSelect: () => edit(paycheck) },
+    { label: 'Duplicate', onSelect: () => duplicate(paycheck) },
+    { label: 'Delete', danger: true, separated: true, onSelect: () => remove(paycheck) },
+  ];
+
   return (
     <Page
       title="Paychecks"
@@ -208,24 +220,11 @@ export function PaychecksPage() {
                   selected={paycheck.id === selected}
                   onSelect={() => browsing && setSelected(paycheck.id)}
                   onEdit={() => browsing && edit(paycheck)}
+                  menuItems={menuItemsFor(paycheck)}
                   onContextMenu={(x, y) => {
                     if (!browsing) return;
                     setSelected(paycheck.id);
-                    setMenu({
-                      x,
-                      y,
-                      label: 'Paycheck actions',
-                      items: [
-                        { label: 'Edit', onSelect: () => edit(paycheck) },
-                        { label: 'Duplicate', onSelect: () => duplicate(paycheck) },
-                        {
-                          label: 'Delete',
-                          danger: true,
-                          separated: true,
-                          onSelect: () => remove(paycheck),
-                        },
-                      ],
-                    });
+                    setMenu({ x, y, label: 'Paycheck actions', items: menuItemsFor(paycheck) });
                   }}
                 />
               </div>

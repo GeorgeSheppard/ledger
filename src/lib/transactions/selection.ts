@@ -104,3 +104,11 @@ export function moveSelection(
       : Math.min(shown.length - 1, Math.max(0, index + delta));
   return selectOnly(shown[next] ?? null);
 }
+
+/**
+ * The rows a right-click acts on. Right-clicking a row inside the selection acts on the whole
+ * selection; any other row is acted on alone, and the selection itself is left untouched.
+ */
+export function contextTargetIds(selected: readonly string[], clicked: string): string[] {
+  return selected.includes(clicked) ? [...selected] : [clicked];
+}

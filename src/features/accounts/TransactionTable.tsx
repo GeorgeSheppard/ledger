@@ -42,6 +42,7 @@ import {
 import {
   checkboxSelection,
   clickSelection,
+  contextTargetIds,
   moveSelection,
   noSelection,
   pruneSelection,
@@ -438,7 +439,8 @@ export function TransactionTable({
       for (const [accountId, accountRows] of rowsByAccount)
         await actions.deleteTransactions(accountId, accountRows);
       // After deleting one row, keep going from the row that took its place.
-      setSelection(selectOnly(next));
+      // Deleting rows outside the selection (a right-click elsewhere) leaves the selection alone.
+      if (rows.some((t) => selectedSet.has(t.id))) setSelection(selectOnly(next));
     } catch (error) {
       setWriteError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -524,52 +526,53 @@ export function TransactionTable({
       separated: true,
     },
     {
-      label: 'Delete',
+      label: 'Delete 1 transaction',
       danger: true,
       disabled: busy,
-      onSelect: () => {
-        setSelection(selectOnly(t.id));
-        void remove([t]);
-      },
+      onSelect: () => void remove([t]),
     },
   ];
 
-  const [contextAt, setContextAt] = useState<{ x: number; y: number } | null>(null);
+  const [contextAt, setContextAt] = useState<{ x: number; y: number; ids: string[] } | null>(null);
   const closeContextMenu = useCallback(() => setContextAt(null), []);
 
-  /** Right-click: a selected row acts on the whole selection, any other row is selected first. */
+  /**
+   * Right-click: a row in the selection acts on the whole selection; any other row acts alone.
+   * Either way the selection and the keyboard cursor stay as they were.
+   */
   const openContextMenu = (transaction: Transaction, x: number, y: number) => {
     if (saving) return;
-    const show = () => {
-      if (!selectedSet.has(transaction.id)) setSelection(selectOnly(transaction.id));
-      setContextAt({ x, y });
-    };
+    const ids = contextTargetIds(selection.ids, transaction.id);
+    const show = () => setContextAt({ x, y, ids });
     if (isEditing) void commit().then(show);
     else show();
   };
 
-  // Built at render time so the items see the current selection and busy state.
+  // Built at render time so the items see the current busy state.
   const contextMenu: ContextMenuState | null = (() => {
-    const [only, ...rest] = selectedRows;
-    if (!contextAt || !only) return null;
+    if (!contextAt) return null;
+    const rows = shown.filter((t) => contextAt.ids.includes(t.id));
+    const [only, ...rest] = rows;
+    if (!only) return null;
     if (rest.length === 0)
-      return { ...contextAt, label: 'Transaction actions', items: menuFor(only) };
-    const count = selectedRows.length;
+      return { x: contextAt.x, y: contextAt.y, label: 'Transaction actions', items: menuFor(only) };
+    const count = rows.length;
     return {
-      ...contextAt,
+      x: contextAt.x,
+      y: contextAt.y,
       label: `Actions for ${count} transactions`,
       items: [
         {
           label: `Duplicate ${count} transactions to next month`,
           disabled: busy,
-          onSelect: () => void duplicateRows(selectedRows),
+          onSelect: () => void duplicateRows(rows),
         },
         {
           label: `Delete ${count} transactions`,
           danger: true,
           disabled: busy,
           separated: true,
-          onSelect: () => void remove(selectedRows),
+          onSelect: () => void remove(rows),
         },
       ],
     };
