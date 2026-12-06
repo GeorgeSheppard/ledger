@@ -48,45 +48,70 @@ describe('buildCategoryIndex', () => {
   });
 });
 
-describe('buildCategoryIndex amount fallback', () => {
-  const bill = (amount: number, category: string) => ({ amount, category });
+describe('buildCategoryIndex with amounts', () => {
+  const bill = (note: string, amount: number, category: string) => ({ note, amount, category });
+  const noteOf = (rows: ReturnType<typeof bill>[]) =>
+    rows.map((r) => ({ note: r.note, category: r.category, date: '2026-01-01' }));
 
-  it('suggests the category of a unique amount when the note is unknown', () => {
-    const index = buildCategoryIndex([], [bill(-83.17, 'Energy'), bill(-12.99, 'Streaming')]);
-    expect(index.suggest('DD REF 99812', -83.17)).toBe('Energy');
+  // One note ("DD NORTHWIND") covers several bills with different amounts.
+  const rows = [
+    bill('DD NORTHWIND', -83.17, 'Energy'),
+    bill('DD NORTHWIND', -83.17, 'Energy'),
+    bill('DD NORTHWIND', -31.5, 'Internet'),
+    bill('DD NORTHWIND', -12.1, 'Water'),
+  ];
+  const index = buildCategoryIndex(noteOf(rows), rows);
+
+  it('narrows a shared note by the exact amount', () => {
+    expect(index.suggest('dd northwind', -83.17)).toBe('Energy');
+    expect(index.suggest('DD NORTHWIND', -31.5)).toBe('Internet');
+    expect(index.suggest('DD NORTHWIND', -12.1)).toBe('Water');
   });
 
   it('matches to the cent, sign included', () => {
-    const index = buildCategoryIndex([], [bill(-12.1, 'Water')]);
-    expect(index.suggest('x', -12.1)).toBe('Water');
-    expect(index.suggest('x', -12.11)).toBeUndefined();
-    expect(index.suggest('x', 12.1)).toBeUndefined();
+    expect(index.suggest('DD NORTHWIND', -31.51)).not.toBe('Internet');
+    expect(index.suggest('DD NORTHWIND', 31.5)).not.toBe('Internet');
   });
 
-  it('agrees when the same amount repeats with one category', () => {
-    const index = buildCategoryIndex([], [bill(-40, 'Gym'), bill(-40, 'Gym')]);
-    expect(index.suggest('x', -40)).toBe('Gym');
+  it('uses the clear most common category for the same note and amount', () => {
+    const r = [bill('Shop', -5, 'A'), bill('Shop', -5, 'A'), bill('Shop', -5, 'B')];
+    expect(buildCategoryIndex(noteOf(r), r).suggest('Shop', -5)).toBe('A');
   });
 
-  it('gives no guess when an amount maps to several categories', () => {
-    const index = buildCategoryIndex([], [bill(-40, 'Gym'), bill(-40, 'Gym'), bill(-40, 'Fuel')]);
-    expect(index.suggest('x', -40)).toBeUndefined();
+  it('falls back to the modal note when note+amount is tied and the amount is ambiguous', () => {
+    const r = [bill('Shop', -5, 'A'), bill('Shop', -5, 'B')];
+    // Tied for this note, and the amount itself maps to two categories: modal note (tie rules).
+    expect(buildCategoryIndex(noteOf(r), r).suggest('Shop', -5)).toBe('A');
   });
 
-  it('ignores uncategorised history', () => {
-    const index = buildCategoryIndex([], [bill(-40, ''), bill(-40, 'Gym')]);
-    expect(index.suggest('x', -40)).toBe('Gym');
+  it('uses an unambiguous note even when the amount is new', () => {
+    const r = [bill('Gym', -40, 'Fitness')];
+    expect(buildCategoryIndex(noteOf(r), r).suggest('Gym', -45)).toBe('Fitness');
   });
 
-  it('prefers a note match over the amount', () => {
-    const index = buildCategoryIndex(
-      [{ note: 'Gym Ltd', category: 'Fitness', date: '2026-01-01' }],
-      [bill(-40, 'Fuel')]
-    );
-    expect(index.suggest('gym ltd', -40)).toBe('Fitness');
+  it('uses a unique amount when the note is unseen, in the target account only', () => {
+    const r = [bill('DD A 1', -83.17, 'Energy')];
+    expect(buildCategoryIndex([], r).suggest('DD A 2', -83.17)).toBe('Energy');
+    expect(buildCategoryIndex(noteOf(r), []).suggest('DD A 2', -83.17)).toBeUndefined();
   });
 
-  it('does nothing without an amount', () => {
-    expect(buildCategoryIndex([], [bill(-40, 'Gym')]).suggest('x')).toBeUndefined();
+  it('prefers a unique amount over a shared note whose amount was not seen with it', () => {
+    const r = [
+      bill('Card', -10, 'Fun'),
+      bill('Card', -20, 'Food'),
+      bill('Other', -99, 'Insurance'),
+    ];
+    expect(buildCategoryIndex(noteOf(r), r).suggest('Card', -99)).toBe('Insurance');
+  });
+
+  it('gives no amount guess when the amount maps to several categories and the note is unseen', () => {
+    const r = [bill('A', -40, 'Gym'), bill('B', -40, 'Fuel')];
+    expect(buildCategoryIndex([], r).suggest('C', -40)).toBeUndefined();
+  });
+
+  it('ignores uncategorised history and does nothing for an unseen note without an amount', () => {
+    const r = [bill('A', -40, ''), bill('B', -40, 'Gym')];
+    expect(buildCategoryIndex([], r).suggest('C', -40)).toBe('Gym');
+    expect(buildCategoryIndex([], r).suggest('C')).toBeUndefined();
   });
 });
