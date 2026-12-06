@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Category } from '../../../lib/domain/types';
-import type { ImportPlan, PlanRow, PlanRowStatus } from '../shared/importPlan';
+import type { ImportPlan, PlanRow } from '../shared/importPlan';
+import { isSkipped, summarise, summaryText } from '../shared/skipped';
 import { neighbourCell, type CellRef } from '../shared/previewNav';
 import type { EditableField } from '../shared/rowEdits';
 import { amountToInput } from '../../../lib/transactions/amount';
@@ -15,16 +16,14 @@ import {
 import { Kbd } from '../../../ui/Kbd';
 import { Select } from '../../../ui/Select';
 import { TextInput } from '../../../ui/TextInput';
-import { Tooltip } from '../../../ui/Tooltip';
 
-type Filter = 'all' | PlanRowStatus | 'uncategorised';
+type Filter = 'all' | 'new' | 'uncategorised' | 'skipped';
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'new', label: 'New' },
   { id: 'uncategorised', label: 'Uncategorised' },
-  { id: 'existing', label: 'Already in account' },
-  { id: 'invalid', label: "Can't read" },
+  { id: 'skipped', label: 'Skipped' },
 ];
 
 const CELL = 'border-b border-line px-3 py-2 align-top';
@@ -81,10 +80,11 @@ function PreviewInput({
         onChange={(e) => onEdit(row.line, field, e.target.value)}
         className={cn(
           'h-8 border-transparent bg-transparent tabular-nums hover:border-rule',
+          isSkipped(row) && 'text-muted line-through',
           align === 'right' && 'text-right',
           field === 'amount' &&
             !error &&
-            (row.status === 'existing'
+            (isSkipped(row)
               ? 'text-muted'
               : row.input!.amount < 0
                 ? 'text-negative'
@@ -110,6 +110,8 @@ export function ImportPreview({
   categories,
   onEdit,
   onReset,
+  forced,
+  onToggleForced,
 }: {
   plan: ImportPlan;
   /** Offered in each new row's category dropdown. */
@@ -118,6 +120,9 @@ export function ImportPreview({
   onEdit(line: number, field: EditableField, value: string): void;
   /** Esc in a cell: go back to the file's value. */
   onReset(line: number, field: EditableField): void;
+  /** Lines the user chose to import although they match a transaction already in the account. */
+  forced: ReadonlySet<number>;
+  onToggleForced(line: number): void;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   useShortcut('import.filter', () =>
@@ -128,8 +133,15 @@ export function ImportPreview({
 
   const table = useRef<HTMLTableElement>(null);
   const rows = plan.rows.filter((r) =>
-    filter === 'all' ? true : filter === 'uncategorised' ? isUncategorised(r) : r.status === filter
+    filter === 'all'
+      ? true
+      : filter === 'uncategorised'
+        ? isUncategorised(r)
+        : filter === 'skipped'
+          ? isSkipped(r)
+          : r.status === 'new'
   );
+  const summary = summarise(plan);
   const visible = rows.slice(0, ROW_LIMIT);
   const uncategorised = countUncategorised(plan.rows);
   const lastJump = useRef<number | null>(null);
@@ -144,10 +156,22 @@ export function ImportPreview({
   // Only readable rows have cells to move between.
   const shown = visible.filter((r) => r.input).map((r) => r.line);
   const count = (id: Filter) =>
-    id === 'all' ? plan.rows.length : id === 'uncategorised' ? uncategorised : plan.counts[id];
+    id === 'all'
+      ? plan.rows.length
+      : id === 'uncategorised'
+        ? uncategorised
+        : id === 'skipped'
+          ? summary.skipping
+          : plan.counts.new;
 
   return (
     <section className="flex flex-col gap-3" aria-label="Preview">
+      <p className="text-sm font-semibold text-fg" role="status">
+        {summaryText(summary)}
+        {forced.size > 0 && (
+          <span className="font-normal text-muted"> · {forced.size} duplicate(s) kept</span>
+        )}
+      </p>
       <div className="flex flex-wrap items-center gap-1" role="tablist">
         {FILTERS.map(({ id, label }) => (
           <button
@@ -213,27 +237,13 @@ export function ImportPreview({
               <tr
                 key={row.line}
                 className={cn(
-                  row.status === 'existing' && 'text-muted',
+                  isSkipped(row) && 'text-muted shadow-[inset_3px_0_0_var(--color-rule)]',
                   isUncategorised(row) &&
                     'bg-attention-bg shadow-[inset_3px_0_0_var(--color-attention)]'
                 )}
               >
                 <td className={cn(CELL, 'text-right text-xs text-muted tabular-nums')}>
-                  <span className="inline-flex items-center gap-1.5">
-                    {row.status === 'existing' && (
-                      <Tooltip content="Already in this account, so it will be skipped. Edit the date or amount if it is a different transaction.">
-                        <span
-                          tabIndex={0}
-                          role="img"
-                          aria-label="Already in account"
-                          className="cursor-help rounded-sm text-muted outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent"
-                        >
-                          ⧉
-                        </span>
-                      </Tooltip>
-                    )}
-                    {row.line}
-                  </span>
+                  <span className="inline-flex items-center gap-1.5">{row.line}</span>
                 </td>
                 {row.input ? (
                   <>
@@ -247,6 +257,33 @@ export function ImportPreview({
                     </td>
                     <td className={cn(CELL, 'min-w-48')}>
                       <PreviewInput row={row} field="note" onEdit={onEdit} />
+                      {row.skip && (
+                        <span className="mt-0.5 flex items-center gap-2 text-xs">
+                          <span className="font-semibold">Skipped</span>
+                          <span>{row.skip.label}</span>
+                          <button
+                            type="button"
+                            className="cursor-pointer rounded-sm font-semibold text-accent underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            onClick={() => onToggleForced(row.line)}
+                          >
+                            Import anyway
+                          </button>
+                        </span>
+                      )}
+                      {!row.skip && forced.has(row.line) && (
+                        <span className="mt-0.5 flex items-center gap-2 text-xs text-muted">
+                          <span>
+                            Importing although it matches a transaction already in the account.
+                          </span>
+                          <button
+                            type="button"
+                            className="cursor-pointer rounded-sm font-semibold text-accent underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                            onClick={() => onToggleForced(row.line)}
+                          >
+                            Skip it
+                          </button>
+                        </span>
+                      )}
                     </td>
                     <td className={cn(CELL, 'w-32')}>
                       <PreviewInput row={row} field="amount" onEdit={onEdit} align="right" />
@@ -283,14 +320,19 @@ export function ImportPreview({
                           )}
                         </div>
                       ) : (
-                        row.input.category
+                        <span className="line-through">{row.input.category}</span>
                       )}
                     </td>
                   </>
                 ) : (
-                  <td colSpan={4} className={cn(CELL, 'text-negative')}>
-                    {row.error}
-                    <span className="mt-0.5 block text-xs text-muted tabular-nums">
+                  <td colSpan={4} className={CELL}>
+                    <span className="flex items-center gap-2 text-xs">
+                      <span className="font-semibold">Skipped</span>
+                      <span className={row.status === 'invalid' ? 'text-negative' : undefined}>
+                        {row.skip?.label}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-sm text-muted tabular-nums line-through">
                       {row.cells.join(', ')}
                     </span>
                   </td>
