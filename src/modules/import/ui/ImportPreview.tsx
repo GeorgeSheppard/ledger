@@ -7,16 +7,22 @@ import { amountToInput } from '../../../lib/transactions/amount';
 import { useShortcut } from '../../../state/shortcuts';
 import { Card } from '../../../ui/Card';
 import { cn } from '../../../ui/cn';
+import {
+  countUncategorised,
+  isUncategorised,
+  nextUncategorisedLine,
+} from '../shared/uncategorised';
 import { Kbd } from '../../../ui/Kbd';
 import { Select } from '../../../ui/Select';
 import { TextInput } from '../../../ui/TextInput';
 import { Tooltip } from '../../../ui/Tooltip';
 
-type Filter = 'all' | PlanRowStatus;
+type Filter = 'all' | PlanRowStatus | 'uncategorised';
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'new', label: 'New' },
+  { id: 'uncategorised', label: 'Uncategorised' },
   { id: 'existing', label: 'Already in account' },
   { id: 'invalid', label: "Can't read" },
 ];
@@ -121,11 +127,24 @@ export function ImportPreview({
   );
 
   const table = useRef<HTMLTableElement>(null);
-  const rows = plan.rows.filter((r) => filter === 'all' || r.status === filter);
+  const rows = plan.rows.filter((r) =>
+    filter === 'all' ? true : filter === 'uncategorised' ? isUncategorised(r) : r.status === filter
+  );
   const visible = rows.slice(0, ROW_LIMIT);
+  const uncategorised = countUncategorised(plan.rows);
+  const lastJump = useRef<number | null>(null);
+  const jumpToNext = () => {
+    const line = nextUncategorisedLine(visible, lastJump.current);
+    if (line === null) return;
+    lastJump.current = line;
+    const select = table.current?.querySelector<HTMLElement>(`[data-cell="${line}:category"]`);
+    select?.scrollIntoView({ block: 'center' });
+    select?.focus();
+  };
   // Only readable rows have cells to move between.
   const shown = visible.filter((r) => r.input).map((r) => r.line);
-  const count = (id: Filter) => (id === 'all' ? plan.rows.length : plan.counts[id]);
+  const count = (id: Filter) =>
+    id === 'all' ? plan.rows.length : id === 'uncategorised' ? uncategorised : plan.counts[id];
 
   return (
     <section className="flex flex-col gap-3" aria-label="Preview">
@@ -148,6 +167,15 @@ export function ImportPreview({
           </button>
         ))}
         <Kbd shortcut="import.filter" className="text-muted" />
+        {uncategorised > 0 && (
+          <button
+            type="button"
+            className="ml-auto cursor-pointer rounded-md border border-attention bg-attention-bg px-2.5 py-1 text-sm font-semibold text-attention focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            onClick={jumpToNext}
+          >
+            {uncategorised} uncategorised · next ↓
+          </button>
+        )}
       </div>
 
       <Card className="max-h-[60vh] overflow-auto">
@@ -182,7 +210,14 @@ export function ImportPreview({
           </thead>
           <tbody>
             {visible.map((row) => (
-              <tr key={row.line} className={cn(row.status === 'existing' && 'text-muted')}>
+              <tr
+                key={row.line}
+                className={cn(
+                  row.status === 'existing' && 'text-muted',
+                  isUncategorised(row) &&
+                    'bg-attention-bg shadow-[inset_3px_0_0_var(--color-attention)]'
+                )}
+              >
                 <td className={cn(CELL, 'text-right text-xs text-muted tabular-nums')}>
                   <span className="inline-flex items-center gap-1.5">
                     {row.status === 'existing' && (
@@ -224,8 +259,14 @@ export function ImportPreview({
                             aria-label={`Category for line ${row.line}`}
                             value={row.input.category}
                             onChange={(e) => onEdit(row.line, 'category', e.target.value)}
+                            className={cn(
+                              isUncategorised(row) &&
+                                'border-attention font-semibold text-attention'
+                            )}
                           >
-                            <option value="">Uncategorised</option>
+                            <option value="">
+                              {isUncategorised(row) ? 'Choose category' : 'Uncategorised'}
+                            </option>
                             {categoryOptions(categories, row.input.category).map((name) => (
                               <option key={name} value={name}>
                                 {name}
