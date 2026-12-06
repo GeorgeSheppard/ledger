@@ -2,18 +2,15 @@ import { ReadoutSlot } from '../shared/ReadoutSlot';
 import type { Chart, ChartData, ChartOptions, ChartType, Plugin } from 'chart.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Line } from 'react-chartjs-2';
+import type { PeriodNetWorth } from '../../../lib/metrics/netWorth';
 import type { Period } from '../../../lib/metrics/period';
 import type { TimeSeries } from '../../../lib/metrics/timeSeries';
 import { useChartColors } from '../shared/chartjs';
 import { DRAG_EVENTS, useDragSelect } from '../shared/dragSelect';
 import { formatBucket, formatCompact, formatMoney } from '../shared/format';
-import { anchorTime, timeScale, useTimeView } from '../shared/timeView';
+import { timeScale, useTimeView } from '../shared/timeView';
 
-interface Point {
-  x: number;
-  y: number;
-  label: string;
-}
+import { balancePoints, nearestIndex, type BalancePoint as Point } from './balancePoints';
 
 export interface AccountLine {
   id: number;
@@ -27,6 +24,8 @@ interface AccountsChartProps {
   /** The accounts switched on. */
   lines: AccountLine[];
   showNetWorth: boolean;
+  /** Some accounts are switched off, but net worth still counts them. */
+  filtered?: boolean;
   /** Called with the days dragged across. */
   onSelectPeriod(period: Period): void;
 }
@@ -48,14 +47,7 @@ function useHoverGuide(color: string, onHover: (index: number | null) => void): 
           if (event.x >= left && event.x <= right) {
             const data = c.data.datasets[0]?.data as Point[] | undefined;
             const time = c.scales.x!.getValueForPixel(event.x) ?? 0;
-            let best = Infinity;
-            data?.forEach((p, i) => {
-              const d = Math.abs(p.x - time);
-              if (d < best) {
-                best = d;
-                next = i;
-              }
-            });
+            next = nearestIndex(data?.map((p) => p.x) ?? [], time);
           }
         }
         if (next !== live.current.index) {
@@ -88,17 +80,22 @@ function useHoverGuide(color: string, onHover: (index: number | null) => void): 
  * Every account's balance over time with net worth as one more line. Drag across the chart to make
  * those dates the dashboard's, which zooms the chart (and the other graphs) in to them.
  */
-export function AccountsChart({ series, lines, showNetWorth, onSelectPeriod }: AccountsChartProps) {
+export function AccountsChart({
+  series,
+  lines,
+  showNetWorth,
+  filtered,
+  onSelectPeriod,
+}: AccountsChartProps) {
   const view = useTimeView(series);
   const colors = useChartColors();
-  const worth = series.netWorth(view.granularity);
+  const netWorthLabel = filtered ? 'Net worth (all accounts)' : 'Net worth';
+  // Daily points whatever the axis shows, so the readout is exact for the day hovered.
+  const dayBuckets = series.buckets('day');
+  const worth = series.netWorth('day');
 
-  const points = (value: (index: number) => number) =>
-    view.shown.map<Point>(({ bucket, index }) => ({
-      x: anchorTime(bucket, 'end'),
-      y: value(index),
-      label: formatBucket(bucket, view.granularity),
-    }));
+  const points = (value: (p: PeriodNetWorth) => number) =>
+    balancePoints(dayBuckets, worth, value, (b) => formatBucket(b, 'day'));
   const line = (label: string, color: string, width: number, data: Point[]) => ({
     label,
     data,
@@ -116,10 +113,10 @@ export function AccountsChart({ series, lines, showNetWorth, onSelectPeriod }: A
       ...(showNetWorth
         ? [
             line(
-              'Net worth',
+              netWorthLabel,
               colors.fg,
               3,
-              points((i) => worth[i]!.total)
+              points((p) => p.total)
             ),
           ]
         : []),
@@ -128,7 +125,7 @@ export function AccountsChart({ series, lines, showNetWorth, onSelectPeriod }: A
           l.name,
           colors.resolve(l.color),
           1.75,
-          points((i) => worth[i]!.byAccount[l.id] ?? 0)
+          points((p) => p.byAccount[l.id] ?? 0)
         )
       ),
     ],

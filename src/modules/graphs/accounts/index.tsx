@@ -60,6 +60,7 @@ export const accountsGraph: Graph = {
             series={series}
             lines={lines.filter((l) => l.on)}
             showNetWorth={showNetWorth}
+            filtered={accountIds.length < ledgers.length}
             onSelectPeriod={selectPeriod}
           />
         ) : (
