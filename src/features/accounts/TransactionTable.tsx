@@ -72,7 +72,21 @@ import {
   TransactionFilterPanel,
 } from './TransactionFilterPanel';
 import { TransactionRow } from './TransactionRow';
-import { MONTH_HEIGHT, ROW_GUTTER, ROW_HEIGHT, TRANSACTION_GRID } from './rowStyles';
+import { COLUMN_ORDER, EDIT_ORDER, type TransactionColumn } from '../../lib/transactions/columns';
+import { buildCategoryIndex } from '../../lib/categories/suggest';
+import {
+  applyAutofill,
+  freshAutofill,
+  type AutofillState,
+  type Suggest,
+} from '../../lib/transactions/autofill';
+import {
+  MONTH_HEIGHT,
+  ROW_GUTTER,
+  ROW_HEIGHT,
+  TRANSACTION_GRID,
+  TRANSACTION_GRID_STYLE,
+} from './rowStyles';
 import { useAccountActions } from './useAccountsData';
 
 interface TransactionTableProps {
@@ -98,15 +112,20 @@ interface Editing {
   errors: DraftErrors;
   focusField: DraftField;
   focusKey: number;
+  autofill: AutofillState;
 }
 
-const COLUMNS: { key: SortKey; label: string; align?: 'right' }[] = [
-  { key: 'date', label: 'Date' },
-  { key: 'category', label: 'Category' },
-  { key: 'note', label: 'Note' },
-  { key: 'amount', label: 'Amount', align: 'right' },
-  { key: 'total', label: 'Total', align: 'right' },
-];
+const COLUMN_LABELS: Record<TransactionColumn, { label: string; align?: 'right' }> = {
+  date: { label: 'Date' },
+  note: { label: 'Note' },
+  amount: { label: 'Amount', align: 'right' },
+  total: { label: 'Total', align: 'right' },
+  category: { label: 'Category' },
+};
+const COLUMNS: { key: SortKey; label: string; align?: 'right' }[] = COLUMN_ORDER.map((key) => ({
+  key,
+  ...COLUMN_LABELS[key],
+}));
 
 /** Height of what sticks above the list: the app's top bar (published by the AppShell), then our own toolbar and column headings. */
 function stickyHeight(): number {
@@ -273,7 +292,14 @@ export function TransactionTable({
   };
 
   const beginEditing = (draft: TransactionDraft, focusField: DraftField) =>
-    setEditing({ draft, original: draft, errors: {}, focusField, focusKey: 0 });
+    setEditing({
+      draft,
+      original: draft,
+      errors: {},
+      focusField,
+      focusKey: 0,
+      autofill: freshAutofill,
+    });
 
   const stopEditing = () => {
     setEditing(null);
@@ -291,7 +317,7 @@ export function TransactionTable({
     if (!editing || saving) return false;
     const result = validateDraft(editing.draft);
     if (!result.ok) {
-      const first = (['date', 'category', 'note', 'amount'] as const).find((f) => result.errors[f]);
+      const first = EDIT_ORDER.find((f) => result.errors[f]);
       setEditing({
         ...editing,
         errors: result.errors,
@@ -551,6 +577,18 @@ export function TransactionTable({
     [categories, account]
   );
 
+  // The same suggestion rules import uses: past transactions from every account, amounts matched
+  // within this account (or, in the mixed list, not at all).
+  const categoryIndex = useMemo(
+    () =>
+      buildCategoryIndex(Object.values(transactionsByAccount).flat(), account ? transactions : []),
+    [transactionsByAccount, account, transactions]
+  );
+  const suggestCategory: Suggest = (note, amount) => {
+    const name = categoryIndex.suggest(note, amount);
+    return name !== undefined && offeredCategories.some((c) => c.name === name) ? name : undefined;
+  };
+
   const createCategory = async (name: string) => {
     await actions.saveCategories(addCategory(categories, name));
   };
@@ -605,6 +643,12 @@ export function TransactionTable({
   useShortcut('transactions.cancel', finishEditing, isEditing && !paused);
   useShortcut('transactions.save', () => void save(), isEditing && !paused);
 
+  const changeDraft = (next: TransactionDraft) => {
+    if (!editing) return;
+    const result = applyAutofill(editing.draft, next, editing.autofill, suggestCategory);
+    setEditing({ ...editing, draft: result.draft, autofill: result.state });
+  };
+
   const editor = editing && (
     <TransactionEditor
       draft={editing.draft}
@@ -617,7 +661,8 @@ export function TransactionTable({
       }
       focusField={editing.focusField}
       focusKey={editing.focusKey}
-      onChange={(draft) => setEditing({ ...editing, draft })}
+      suggestedCategory={editing.autofill.suggested}
+      onChange={changeDraft}
       onSave={() => void save()}
       onCreateCategory={createCategory}
       onMoveRow={mode.kind === 'edit' ? moveEditing : undefined}
@@ -865,6 +910,7 @@ export function TransactionTable({
           'border-y-2 border-rule px-3 py-2 text-xs font-bold tracking-wide text-fg uppercase max-md:hidden'
         )}
         ref={columnsRef}
+        style={TRANSACTION_GRID_STYLE}
         role="row"
       >
         {COLUMNS.map((column) => {
