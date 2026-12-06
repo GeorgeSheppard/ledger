@@ -121,11 +121,13 @@ const COLUMN_LABELS: Record<TransactionColumn, { label: string }> = {
   total: { label: 'Total' },
   category: { label: 'Category' },
 };
-const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right' }[] = COLUMN_ORDER.map((key) => ({
-  key,
-  ...COLUMN_LABELS[key],
-  align: COLUMN_ALIGN[key],
-}));
+const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right' }[] = COLUMN_ORDER.map(
+  (key) => ({
+    key,
+    ...COLUMN_LABELS[key],
+    align: COLUMN_ALIGN[key],
+  })
+);
 
 /** Height of what sticks above the list: the app's top bar (published by the AppShell), then our own toolbar and column headings. */
 function stickyHeight(): number {
