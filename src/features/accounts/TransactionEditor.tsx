@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { Category } from '../../lib/domain/types';
+import { shouldSubmitOnEnter } from '../../lib/transactions/editorEvents';
 import { formatAmount } from '../../lib/transactions/amount';
 import type { DraftErrors, DraftField, TransactionDraft } from '../../lib/transactions/draft';
 import { cn } from '../../ui/cn';
@@ -55,6 +56,11 @@ export function TransactionEditor({
   // Up/Down in the note and amount cells go to the row above or below. The date keeps its arrows
   // for its day, month and year parts; Tab reaches the cells either side of it.
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (shouldSubmitOnEnter(event, (event.target as HTMLElement).tagName)) {
+      event.preventDefault();
+      onSave();
+      return;
+    }
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const input = event.target as HTMLInputElement;
     const field = input.closest<HTMLElement>('[data-field]')?.dataset.field as

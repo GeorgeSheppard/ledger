@@ -58,6 +58,7 @@ import { cn } from '../../ui/cn';
 import { Kbd } from '../../ui/Kbd';
 import { ContextMenu, type ContextMenuState } from '../../ui/ContextMenu';
 import type { MenuItem } from '../../ui/Menu';
+import { shouldCommitOnPress } from '../../lib/transactions/editorEvents';
 import { FLOATING_SELECTOR } from '../../ui/FloatingPanel';
 import { FunnelIcon, Popover } from '../../ui/Popover';
 import { BalanceAdjustmentDialog } from './BalanceAdjustmentDialog';
@@ -334,9 +335,8 @@ export function TransactionTable({
   useEffect(() => {
     if (!editing || paused) return;
     const away = (event: PointerEvent) => {
-      const target = event.target as HTMLElement;
-      // Rows and menus handle themselves; the editor is inside its own row.
-      if (target.closest(`[data-row-id], ${FLOATING_SELECTOR}, dialog`)) return;
+      // Rows, menus and the editor itself (including the new-transaction form) handle themselves.
+      if (!shouldCommitOnPress(event.target as HTMLElement, FLOATING_SELECTOR)) return;
       void commitRef.current();
     };
     document.addEventListener('pointerdown', away);
