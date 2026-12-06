@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { cn } from './cn';
 import { FloatingPanel } from './FloatingPanel';
+import { Tooltip } from './Tooltip';
 
 export interface MenuItem {
   label: string;
@@ -20,13 +21,15 @@ interface MenuProps {
   className?: string;
   /** Replaces the round icon-button look, e.g. for a menu that opens from a text button. */
   buttonClassName?: string;
+  /** Shown on hover and focus of the button, through the shared `Tooltip`. */
+  tooltip?: string;
 }
 
 /**
  * A button that opens a small list of actions. Arrow keys move, Enter picks, Escape or a click
  * outside closes it and puts focus back on the button.
  */
-export function Menu({ label, items, children, className, buttonClassName }: MenuProps) {
+export function Menu({ label, items, children, className, buttonClassName, tooltip }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -64,26 +67,30 @@ export function Menu({ label, items, children, className, buttonClassName }: Men
     if (event.key !== 'Tab') event.preventDefault();
   };
 
+  const trigger = (
+    <button
+      ref={setButton}
+      type="button"
+      aria-label={label}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-controls={open ? listId : undefined}
+      className={cn(
+        'inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent',
+        buttonClassName
+      )}
+      onClick={(event) => {
+        event.stopPropagation();
+        setOpen((o) => !o);
+      }}
+    >
+      {children ?? <MoreIcon />}
+    </button>
+  );
+
   return (
     <div className={className} onKeyDown={onKeyDown}>
-      <button
-        ref={setButton}
-        type="button"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        className={cn(
-          'inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent',
-          buttonClassName
-        )}
-        onClick={(event) => {
-          event.stopPropagation();
-          setOpen((o) => !o);
-        }}
-      >
-        {children ?? <MoreIcon />}
-      </button>
+      {tooltip && !open ? <Tooltip content={tooltip}>{trigger}</Tooltip> : trigger}
       {open && (
         <FloatingPanel
           anchor={button}

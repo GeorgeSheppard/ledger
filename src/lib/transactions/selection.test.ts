@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  contextTargetIds,
   checkboxSelection,
   clickSelection,
   moveSelection,
@@ -125,5 +126,16 @@ describe('checkboxSelection', () => {
 
   it('shift with no anchor just toggles', () => {
     expect(checkboxSelection(noSelection, shown, 'c', { range: true }).ids).toEqual(['c']);
+  });
+});
+
+describe('contextTargetIds', () => {
+  it('acts on the whole selection when the clicked row is part of it', () => {
+    expect(contextTargetIds(['a', 'b', 'c'], 'b')).toEqual(['a', 'b', 'c']);
+  });
+
+  it('acts on the clicked row alone when it is not selected', () => {
+    expect(contextTargetIds(['a', 'b'], 'z')).toEqual(['z']);
+    expect(contextTargetIds([], 'z')).toEqual(['z']);
   });
 });
