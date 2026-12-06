@@ -112,13 +112,14 @@ export const SHORTCUTS = {
   'paychecks.down': { keys: 'j', description: 'Next paycheck', scope: 'paychecks' },
   'paychecks.up': { keys: 'k', description: 'Previous paycheck', scope: 'paychecks' },
   'paychecks.edit': { keys: 'enter', description: 'Edit paycheck', scope: 'paychecks' },
-  'paychecks.duplicate': {
-    keys: 'd',
-    description: 'Duplicate paycheck (a month later)',
-    scope: 'paychecks',
-  },
   'paychecks.delete': {
     keys: 'delete',
+    description: 'Delete paycheck',
+    scope: 'paychecks',
+  },
+  // Backspace is what Mac keyboards call Delete, so it does the same.
+  'paychecks.deleteBackspace': {
+    keys: 'backspace',
     description: 'Delete paycheck',
     scope: 'paychecks',
   },

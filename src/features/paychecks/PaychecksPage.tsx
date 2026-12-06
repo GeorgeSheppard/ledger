@@ -4,6 +4,8 @@ import {
   addPaycheck,
   netPay,
   newPaycheck,
+  DELETE_PAYCHECK_LABEL,
+  neighbourAfterRemoval,
   removePaycheck,
   replacePaycheck,
   totalBenefits,
@@ -19,7 +21,6 @@ import { useShortcut } from '../../state/shortcuts';
 import { ActionButton } from '../../ui/ActionButton';
 import { Card } from '../../ui/Card';
 import { ContextMenu, type ContextMenuState } from '../../ui/ContextMenu';
-import { Tooltip } from '../../ui/Tooltip';
 import { Page } from '../../ui/Page';
 import { cn } from '../../ui/cn';
 import { formatMoney } from '../../modules/graphs/shared/format';
@@ -184,12 +185,15 @@ export function PaychecksPage() {
       }
     );
   };
-  const onDelete = () => {
-    if (!current) return;
-    const index = paychecks.findIndex((p) => p.id === current.id);
-    const neighbour = paychecks[index + 1] ?? paychecks[index - 1];
-    void persist(removePaycheck(list, current.id), () => {
-      setSelected(neighbour?.id ?? null);
+  /** One undo step; the neighbouring paycheck becomes the focus target afterwards. */
+  const remove = (paycheck: Paycheck | undefined) => {
+    if (!paycheck) return;
+    const neighbour = neighbourAfterRemoval(
+      paychecks.map((p) => p.id),
+      paycheck.id
+    );
+    void persist(removePaycheck(list, paycheck.id), DELETE_PAYCHECK_LABEL, () => {
+      setSelected(neighbour);
     });
   };
 
@@ -197,8 +201,8 @@ export function PaychecksPage() {
   useShortcut('paychecks.down', () => step(1), browsing);
   useShortcut('paychecks.up', () => step(-1), browsing);
   useShortcut('paychecks.edit', () => edit(current), browsing && !!current);
-  useShortcut('paychecks.duplicate', () => duplicate(current), browsing && !!current);
-  useShortcut('paychecks.delete', onDelete, browsing && !!current);
+  useShortcut('paychecks.delete', () => remove(current), browsing && !!current);
+  useShortcut('paychecks.deleteBackspace', () => remove(current), browsing && !!current);
 
   return (
     <Page
@@ -213,15 +217,6 @@ export function PaychecksPage() {
       }
       actions={
         <>
-          <Tooltip content="Copy the selected paycheck to the same day next month, ready to change its date.">
-            <ActionButton
-              shortcut="paychecks.duplicate"
-              disabled={!browsing || !current}
-              onAction={() => duplicate(current)}
-            >
-              Duplicate
-            </ActionButton>
-          </Tooltip>
           <ActionButton
             shortcut="paychecks.new"
             variant="primary"
@@ -270,10 +265,7 @@ export function PaychecksPage() {
                           label: 'Delete',
                           danger: true,
                           separated: true,
-                          onSelect: () => {
-                            setSelected(paycheck.id);
-                            void persist(removePaycheck(list, paycheck.id));
-                          },
+                          onSelect: () => remove(paycheck),
                         },
                       ],
                     });
