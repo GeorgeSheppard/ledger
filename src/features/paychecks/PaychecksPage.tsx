@@ -2,14 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PAYCHECKS_TAB } from '../../lib/domain/types';
 import {
   addPaycheck,
-  netPay,
   newPaycheck,
   removePaycheck,
   replacePaycheck,
-  totalBenefits,
-  totalDeductions,
-  totalIncome,
-  type PayLine,
   type PaycheckList,
   type Paycheck,
 } from '../../lib/paychecks/paychecks';
@@ -22,22 +17,9 @@ import { ContextMenu, type ContextMenuState } from '../../ui/ContextMenu';
 import { Tooltip } from '../../ui/Tooltip';
 import { Page } from '../../ui/Page';
 import { cn } from '../../ui/cn';
-import { formatMoney } from '../../modules/graphs/shared/format';
+import { PaycheckBreakdown } from './PaycheckBreakdown';
 import { PaycheckEditor } from './PaycheckEditor';
 import { usePaychecks } from './usePaychecks';
-
-function LineChips({ lines }: { lines: PayLine[] }) {
-  if (lines.length === 0) return null;
-  return (
-    <ul className="flex flex-wrap gap-1.5 text-xs">
-      {lines.map((l) => (
-        <li key={l.id} className="rounded-full border border-line px-2 py-0.5">
-          {l.name} <span className="text-muted tabular-nums">{formatMoney(l.amount)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function PaycheckCard({
   paycheck,
@@ -53,7 +35,6 @@ function PaycheckCard({
   onContextMenu(x: number, y: number): void;
 }) {
   const label = `${formatDay(paycheck.date)} ${yearOf(paycheck.date)}`;
-  const hasBenefits = paycheck.benefits.length > 0;
   return (
     <Card
       data-row-id={paycheck.id}
@@ -76,7 +57,7 @@ function PaycheckCard({
         onEdit();
       }}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="mb-2 flex items-start justify-between gap-2">
         <h2 className="font-semibold">
           {formatDay(paycheck.date)} {yearOf(paycheck.date)}
           {paycheck.taxCode && (
@@ -84,31 +65,7 @@ function PaycheckCard({
           )}
         </h2>
       </div>
-      <dl className={cn('mt-3 grid gap-3 text-sm', hasBenefits ? 'grid-cols-4' : 'grid-cols-3')}>
-        <div>
-          <dt className="text-muted">Income</dt>
-          <dd className="font-semibold tabular-nums">{formatMoney(totalIncome(paycheck))}</dd>
-        </div>
-        {hasBenefits && (
-          <div>
-            <dt className="text-muted">Benefit in kind</dt>
-            <dd className="font-semibold tabular-nums">{formatMoney(totalBenefits(paycheck))}</dd>
-          </div>
-        )}
-        <div>
-          <dt className="text-muted">Deductions</dt>
-          <dd className="font-semibold tabular-nums">{formatMoney(totalDeductions(paycheck))}</dd>
-        </div>
-        <div>
-          <dt className="text-muted">Take-home</dt>
-          <dd className="font-semibold tabular-nums">{formatMoney(netPay(paycheck))}</dd>
-        </div>
-      </dl>
-      <div className="mt-3 flex flex-col gap-1.5">
-        <LineChips lines={paycheck.income} />
-        <LineChips lines={paycheck.benefits} />
-        <LineChips lines={paycheck.deductions} />
-      </div>
+      <PaycheckBreakdown paycheck={paycheck} />
     </Card>
   );
 }
