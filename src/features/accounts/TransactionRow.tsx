@@ -22,6 +22,8 @@ interface TransactionRowProps {
   onActivate(transaction: Transaction, field: DraftField, modifiers: ClickModifiers): void;
   /** The row's checkbox was clicked; Shift selects the range from the last one. */
   onToggle(transaction: Transaction, range: boolean): void;
+  /** Right-click on the row, at the pointer's position. */
+  onContextMenu(transaction: Transaction, x: number, y: number): void;
   /** Whether any row is selected, which keeps every checkbox visible. */
   selecting: boolean;
   menuItems: readonly MenuItem[];
@@ -35,6 +37,7 @@ export function TransactionRow({
   selected,
   onActivate,
   onToggle,
+  onContextMenu,
   selecting,
   menuItems,
   accountName,
@@ -63,6 +66,10 @@ export function TransactionRow({
         )
       )}
       onClick={onClick}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onContextMenu(transaction, event.clientX, event.clientY);
+      }}
       // Shift+click would otherwise also select the text between the two rows.
       onMouseDown={(event) => event.shiftKey && event.preventDefault()}
     >

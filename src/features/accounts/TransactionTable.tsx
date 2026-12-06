@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   activeCategories,
   addCategory,
@@ -14,6 +14,7 @@ import {
   selectionAfterDelete,
   type ListItem,
 } from '../../lib/transactions/display';
+import { duplicateBatches, duplicateLabel } from '../../lib/transactions/duplicate';
 import { transactionKey } from '../../lib/transactions/duplicates';
 import {
   draftFromTransaction,
@@ -55,6 +56,7 @@ import { useShortcut } from '../../state/shortcuts';
 import { ActionButton } from '../../ui/ActionButton';
 import { cn } from '../../ui/cn';
 import { Kbd } from '../../ui/Kbd';
+import { ContextMenu, type ContextMenuState } from '../../ui/ContextMenu';
 import type { MenuItem } from '../../ui/Menu';
 import { FLOATING_SELECTOR } from '../../ui/FloatingPanel';
 import { FunnelIcon, Popover } from '../../ui/Popover';
@@ -431,6 +433,28 @@ export function TransactionTable({
     }
   };
 
+  /** Copies the rows a month later, one undoable step per account. */
+  const duplicateRows = async (rows: Transaction[]) => {
+    if (rows.length === 0 || saving) return;
+    setSaving(true);
+    setWriteError(null);
+    try {
+      const added: string[] = [];
+      for (const { accountId, inputs } of duplicateBatches(rows))
+        for (const t of await actions.addTransactions(
+          accountId,
+          inputs,
+          duplicateLabel(rows.length)
+        ))
+          added.push(t.id);
+      selectAndReveal({ ids: added, anchor: added[0] ?? null });
+    } catch (error) {
+      setWriteError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const showOnly = (patch: Partial<TransactionFilters>) => {
     setFilters({ ...noFilters, ...patch });
     setPanelOpen(true);
@@ -480,6 +504,47 @@ export function TransactionTable({
       },
     },
   ];
+
+  const [contextAt, setContextAt] = useState<{ x: number; y: number } | null>(null);
+  const closeContextMenu = useCallback(() => setContextAt(null), []);
+
+  /** Right-click: a selected row acts on the whole selection, any other row is selected first. */
+  const openContextMenu = (transaction: Transaction, x: number, y: number) => {
+    if (saving) return;
+    const show = () => {
+      if (!selectedSet.has(transaction.id)) setSelection(selectOnly(transaction.id));
+      setContextAt({ x, y });
+    };
+    if (isEditing) void commit().then(show);
+    else show();
+  };
+
+  // Built at render time so the items see the current selection and busy state.
+  const contextMenu: ContextMenuState | null = (() => {
+    const [only, ...rest] = selectedRows;
+    if (!contextAt || !only) return null;
+    if (rest.length === 0)
+      return { ...contextAt, label: 'Transaction actions', items: menuFor(only) };
+    const count = selectedRows.length;
+    return {
+      ...contextAt,
+      label: `Actions for ${count} transactions`,
+      items: [
+        {
+          label: `Duplicate ${count} transactions to next month`,
+          disabled: busy,
+          onSelect: () => void duplicateRows(selectedRows),
+        },
+        {
+          label: `Delete ${count} transactions`,
+          danger: true,
+          disabled: busy,
+          separated: true,
+          onSelect: () => void remove(selectedRows),
+        },
+      ],
+    };
+  })();
 
   const offeredCategories = useMemo(
     () => (account ? categoriesForAccount(categories, account.name) : activeCategories(categories)),
@@ -609,6 +674,7 @@ export function TransactionTable({
           selected={selectedSet.has(transaction.id)}
           onActivate={activate}
           onToggle={toggleRow}
+          onContextMenu={openContextMenu}
           selecting={selection.ids.length > 0}
           menuItems={menuFor(transaction)}
           accountName={mixed ? accountNames.get(transaction.accountId) : undefined}
@@ -666,6 +732,7 @@ export function TransactionTable({
       className="flex min-w-0 flex-col"
       aria-label={`${account?.name ?? 'All'} transactions`}
     >
+      {contextMenu && <ContextMenu menu={contextMenu} onClose={closeContextMenu} />}
       {/* Stays in view below the app's top bar, so New and Delete are reachable while scrolled. */}
       <div
         ref={toolbarRef}

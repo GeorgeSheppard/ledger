@@ -78,6 +78,8 @@ export function useAccountActions() {
       const [added] = await mutate((r) => r.addTransactions(accountId, [input]));
       return added;
     },
+    addTransactions: (accountId: number, inputs: TransactionInput[], label?: string) =>
+      mutate((r) => r.addTransactions(accountId, inputs, label)),
     adjustBalance: async (accountId: number, input: TransactionInput) => {
       const [added] = await mutate((r) => r.addTransactions(accountId, [input], 'Adjust balance'));
       return added;
