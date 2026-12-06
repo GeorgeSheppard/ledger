@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { validateCategoryName, withAccounts } from '../../lib/categories/categories';
 import type { Account, Category } from '../../lib/domain/types';
 import { ActionButton } from '../../ui/ActionButton';
+import { Tooltip } from '../../ui/Tooltip';
+import { ARCHIVE_TOOLTIP } from '../../lib/categories/archiveCopy';
 import { ColorPicker } from './ColorPicker';
 import { cn } from '../../ui/cn';
 import { TextInput } from '../../ui/TextInput';
@@ -202,9 +204,11 @@ export function CategoryEditor({
       </label>
       {original && (
         <div className="flex flex-wrap gap-2 px-3 pb-3">
-          <ActionButton disabled={saving} onAction={() => onArchive?.()}>
-            Archive
-          </ActionButton>
+          <Tooltip content={ARCHIVE_TOOLTIP}>
+            <ActionButton disabled={saving} onAction={() => onArchive?.()}>
+              Archive
+            </ActionButton>
+          </Tooltip>
           <ActionButton disabled={saving} onAction={() => onMigrate?.()}>
             Migrate
           </ActionButton>
