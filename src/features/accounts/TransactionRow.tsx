@@ -1,6 +1,7 @@
-import type { CSSProperties, MouseEvent } from 'react';
+import { Fragment, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { Category, Transaction } from '../../lib/domain/types';
 import { formatAmount } from '../../lib/transactions/amount';
+import { COLUMN_ORDER, type TransactionColumn } from '../../lib/transactions/columns';
 import { formatDay, yearOf } from '../../lib/transactions/dates';
 import type { DraftField } from '../../lib/transactions/draft';
 import type { ClickModifiers } from '../../lib/transactions/selection';
@@ -8,7 +9,7 @@ import { categoryColor } from '../../lib/categories/categories';
 import { cn } from '../../ui/cn';
 import { Menu, type MenuItem } from '../../ui/Menu';
 import { CategoryChip } from '../categories/CategoryChip';
-import { selectableRow, TRANSACTION_GRID } from './rowStyles';
+import { selectableRow, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
 
 interface TransactionRowProps {
   transaction: Transaction;
@@ -43,22 +44,8 @@ export function TransactionRow({
       toggle: event.ctrlKey || event.metaKey,
     });
 
-  return (
-    <div
-      role="row"
-      aria-selected={selected}
-      data-row-id={transaction.id}
-      className={selectableRow(
-        selected,
-        cn(
-          TRANSACTION_GRID,
-          'h-full select-none max-md:grid-cols-[3rem_0.5rem_minmax(0,1fr)_auto_28px] max-md:gap-x-2 max-md:px-2'
-        )
-      )}
-      onClick={onClick}
-      // Shift+click would otherwise also select the text between the two rows.
-      onMouseDown={(event) => event.shiftKey && event.preventDefault()}
-    >
+  const cells: Record<TransactionColumn, ReactNode> = {
+    date: (
       <div
         role="cell"
         className="text-xs whitespace-nowrap text-muted tabular-nums md:text-sm"
@@ -67,6 +54,37 @@ export function TransactionRow({
         {formatDay(transaction.date)}
         <span className="max-md:block md:ml-1">{yearOf(transaction.date)}</span>
       </div>
+    ),
+    note: (
+      <div role="cell" className="truncate" data-field="note">
+        {transaction.note || <span className="text-muted/60">No note</span>}
+      </div>
+    ),
+    amount: (
+      <div
+        role="cell"
+        className={cn(
+          'text-right whitespace-nowrap tabular-nums',
+          transaction.amount > 0 && 'text-positive'
+        )}
+        data-field="amount"
+      >
+        {formatAmount(transaction.amount, { signed: true })}
+      </div>
+    ),
+    total: (
+      <div
+        role="cell"
+        className={cn(
+          'text-muted max-md:hidden',
+          accountName === undefined ? 'text-right whitespace-nowrap tabular-nums' : 'truncate pl-2'
+        )}
+        title={accountName}
+      >
+        {accountName ?? formatAmount(transaction.total)}
+      </div>
+    ),
+    category: (
       <div
         role="cell"
         className="min-w-0"
@@ -84,29 +102,29 @@ export function TransactionRow({
           aria-hidden="true"
         />
       </div>
-      <div role="cell" className="truncate" data-field="note">
-        {transaction.note || <span className="text-muted/60">No note</span>}
-      </div>
-      <div
-        role="cell"
-        className={cn(
-          'text-right whitespace-nowrap tabular-nums',
-          transaction.amount > 0 && 'text-positive'
-        )}
-        data-field="amount"
-      >
-        {formatAmount(transaction.amount, { signed: true })}
-      </div>
-      <div
-        role="cell"
-        className={cn(
-          'text-muted max-md:hidden',
-          accountName === undefined ? 'text-right whitespace-nowrap tabular-nums' : 'truncate pl-2'
-        )}
-        title={accountName}
-      >
-        {accountName ?? formatAmount(transaction.total)}
-      </div>
+    ),
+  };
+
+  return (
+    <div
+      role="row"
+      aria-selected={selected}
+      data-row-id={transaction.id}
+      className={selectableRow(
+        selected,
+        cn(
+          TRANSACTION_GRID,
+          'h-full select-none max-md:grid-cols-[3rem_minmax(0,1fr)_auto_0.5rem_28px] max-md:gap-x-2 max-md:px-2'
+        )
+      )}
+      style={TRANSACTION_GRID_STYLE}
+      onClick={onClick}
+      // Shift+click would otherwise also select the text between the two rows.
+      onMouseDown={(event) => event.shiftKey && event.preventDefault()}
+    >
+      {COLUMN_ORDER.map((column) => (
+        <Fragment key={column}>{cells[column]}</Fragment>
+      ))}
       <div role="cell" className="flex justify-end">
         <Menu label={`Actions for ${transaction.note || 'transaction'}`} items={menuItems} />
       </div>

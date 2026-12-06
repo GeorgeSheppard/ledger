@@ -1,13 +1,17 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { Category } from '../../lib/domain/types';
 import { formatAmount } from '../../lib/transactions/amount';
+import {
+  COLUMN_ORDER,
+  neighbourColumn,
+  type EditableColumn,
+  type TransactionColumn,
+} from '../../lib/transactions/columns';
 import type { DraftErrors, DraftField, TransactionDraft } from '../../lib/transactions/draft';
 import { cn } from '../../ui/cn';
 import { TextInput } from '../../ui/TextInput';
 import { CategoryPicker } from '../categories/CategoryPicker';
-import { EDITOR_FOOTER, EDITOR_PANEL, TRANSACTION_GRID } from './rowStyles';
-
-const FIELDS: DraftField[] = ['date', 'category', 'note', 'amount'];
+import { EDITOR_FOOTER, EDITOR_PANEL, TRANSACTION_GRID, TRANSACTION_GRID_STYLE } from './rowStyles';
 
 interface TransactionEditorProps {
   draft: TransactionDraft;
@@ -17,6 +21,8 @@ interface TransactionEditorProps {
   /** Every category, for colours and name checks. Defaults to `categories`. */
   allCategories?: Category[];
   isNew: boolean;
+  /** The category that was filled in automatically and is still showing, if any. */
+  suggestedCategory?: string | null;
   /** Running total of the row being edited, shown for context. */
   total?: number;
   /** Which field gets focus. Changing `focusKey` re-applies it (e.g. after a failed save). */
@@ -36,6 +42,7 @@ export function TransactionEditor({
   categories,
   allCategories,
   isNew,
+  suggestedCategory,
   total,
   focusField,
   focusKey,
@@ -65,7 +72,7 @@ export function TransactionEditor({
       const { selectionStart: from, selectionEnd: to, value } = input;
       const whole = from === 0 && to === value.length;
       const atEdge = from === to && from === (forward ? value.length : 0);
-      const next = FIELDS[FIELDS.indexOf(field) + (forward ? 1 : -1)];
+      const next = neighbourColumn(field as EditableColumn, forward ? 1 : -1);
       if (!next || !(whole || atEdge)) return;
       event.preventDefault();
       const target = formRef.current?.querySelector<HTMLInputElement>(
@@ -83,6 +90,60 @@ export function TransactionEditor({
   const set = (field: DraftField) => (value: string) => onChange({ ...draft, [field]: value });
   const errorList = Object.values(errors);
 
+  const fields: Record<TransactionColumn, ReactNode> = {
+    date: (
+      <Cell field="date">
+        <TextInput
+          type="date"
+          aria-label="Date"
+          aria-invalid={!!errors.date || undefined}
+          value={draft.date}
+          onChange={(e) => set('date')(e.target.value)}
+        />
+      </Cell>
+    ),
+    note: (
+      <Cell field="note">
+        <TextInput
+          aria-label="Note"
+          placeholder="What was it?"
+          value={draft.note}
+          onChange={(e) => set('note')(e.target.value)}
+        />
+      </Cell>
+    ),
+    amount: (
+      <Cell field="amount">
+        <TextInput
+          className="text-right tabular-nums"
+          aria-label="Amount"
+          inputMode="decimal"
+          placeholder="-0.00"
+          aria-invalid={!!errors.amount || undefined}
+          value={draft.amount}
+          onChange={(e) => set('amount')(e.target.value)}
+        />
+      </Cell>
+    ),
+    total: (
+      <div className="text-right text-sm text-muted tabular-nums max-md:hidden" aria-label="Total">
+        {total === undefined ? '' : formatAmount(total)}
+      </div>
+    ),
+    category: (
+      <Cell field="category">
+        <CategoryPicker
+          value={draft.category}
+          categories={categories}
+          allCategories={allCategories}
+          onChange={set('category')}
+          onCreate={onCreateCategory}
+          onMoveRow={onMoveRow && ((delta) => onMoveRow(delta, 'category'))}
+        />
+      </Cell>
+    ),
+  };
+
   return (
     <form
       ref={formRef}
@@ -95,51 +156,13 @@ export function TransactionEditor({
         onSave();
       }}
     >
-      <div className={cn(TRANSACTION_GRID, 'items-center px-3 py-2 max-md:grid-cols-2')}>
-        <Cell field="date">
-          <TextInput
-            type="date"
-            aria-label="Date"
-            aria-invalid={!!errors.date || undefined}
-            value={draft.date}
-            onChange={(e) => set('date')(e.target.value)}
-          />
-        </Cell>
-        <Cell field="category">
-          <CategoryPicker
-            value={draft.category}
-            categories={categories}
-            allCategories={allCategories}
-            onChange={set('category')}
-            onCreate={onCreateCategory}
-            onMoveRow={onMoveRow && ((delta) => onMoveRow(delta, 'category'))}
-          />
-        </Cell>
-        <Cell field="note">
-          <TextInput
-            aria-label="Note"
-            placeholder="What was it?"
-            value={draft.note}
-            onChange={(e) => set('note')(e.target.value)}
-          />
-        </Cell>
-        <Cell field="amount">
-          <TextInput
-            className="text-right tabular-nums"
-            aria-label="Amount"
-            inputMode="decimal"
-            placeholder="-0.00"
-            aria-invalid={!!errors.amount || undefined}
-            value={draft.amount}
-            onChange={(e) => set('amount')(e.target.value)}
-          />
-        </Cell>
-        <div
-          className="text-right text-sm text-muted tabular-nums max-md:hidden"
-          aria-label="Total"
-        >
-          {total === undefined ? '' : formatAmount(total)}
-        </div>
+      <div
+        className={cn(TRANSACTION_GRID, 'items-center px-3 py-2 max-md:grid-cols-2')}
+        style={TRANSACTION_GRID_STYLE}
+      >
+        {COLUMN_ORDER.map((column) => (
+          <Fragment key={column}>{fields[column]}</Fragment>
+        ))}
         <span className="max-md:hidden" aria-hidden="true" />
       </div>
       <div className={EDITOR_FOOTER}>
@@ -149,7 +172,9 @@ export function TransactionEditor({
         >
           {errorList.length
             ? errorList.join('. ')
-            : 'Negative amounts are money out, positive is money in. Changes save as you move on; Esc closes, Ctrl+Z undoes.'}
+            : suggestedCategory && draft.category === suggestedCategory
+              ? `Category suggested from similar transactions: ${suggestedCategory}. Pick another to change it.`
+              : 'Negative amounts are money out, positive is money in. Changes save as you move on; Esc closes, Ctrl+Z undoes.'}
         </p>
       </div>
     </form>

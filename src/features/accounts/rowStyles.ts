@@ -1,11 +1,15 @@
+import type { CSSProperties } from 'react';
+import { GRID_TEMPLATE } from '../../lib/transactions/columns';
 import { cn } from '../../ui/cn';
 
 /**
  * Column layout shared by the transaction header, rows and inline editor: the five data columns
  * and the row's menu button.
  */
-export const TRANSACTION_GRID =
-  'grid grid-cols-[112px_minmax(120px,190px)_minmax(0,1fr)_120px_120px_32px] gap-2';
+export const TRANSACTION_GRID = 'grid grid-cols-(--ledger-cols) gap-2';
+
+/** Sets the grid's columns from the one shared definition in `lib/transactions/columns`. */
+export const TRANSACTION_GRID_STYLE = { '--ledger-cols': GRID_TEMPLATE } as CSSProperties;
 
 /** Heights of the windowed transaction list's items, which must match what the rows render. */
 export const ROW_HEIGHT = { desktop: 44, mobile: 44 } as const;
