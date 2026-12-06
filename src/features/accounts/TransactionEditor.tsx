@@ -5,7 +5,7 @@ import type { DraftErrors, DraftField, TransactionDraft } from '../../lib/transa
 import { cn } from '../../ui/cn';
 import { TextInput } from '../../ui/TextInput';
 import { CategoryPicker } from '../categories/CategoryPicker';
-import { EDITOR_FOOTER, EDITOR_PANEL, TRANSACTION_GRID } from './rowStyles';
+import { EDITOR_FOOTER, EDITOR_PANEL, ROW_GUTTER, TRANSACTION_GRID } from './rowStyles';
 
 const FIELDS: DraftField[] = ['date', 'category', 'note', 'amount'];
 
@@ -95,7 +95,9 @@ export function TransactionEditor({
         onSave();
       }}
     >
-      <div className={cn(TRANSACTION_GRID, 'items-center px-3 py-2 max-md:grid-cols-2')}>
+      <div
+        className={cn(TRANSACTION_GRID, ROW_GUTTER, 'items-center px-3 py-2 max-md:grid-cols-2')}
+      >
         <Cell field="date">
           <TextInput
             type="date"

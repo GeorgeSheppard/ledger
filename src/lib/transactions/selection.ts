@@ -47,6 +47,28 @@ export function clickSelection(
   return selectOnly(id);
 }
 
+/**
+ * The selection after a click on a row's checkbox (Gmail style). A plain click toggles the row and
+ * makes it the anchor; Shift+click adds every row between the anchor and this one to the selection.
+ */
+export function checkboxSelection(
+  selection: Selection,
+  shown: readonly string[],
+  id: string,
+  { range = false }: { range?: boolean } = {}
+): Selection {
+  const from = selection.anchor === null ? -1 : shown.indexOf(selection.anchor);
+  const to = shown.indexOf(id);
+  if (range && from !== -1 && to !== -1) {
+    const span = shown.slice(Math.min(from, to), Math.max(from, to) + 1);
+    return { ids: [...new Set([...selection.ids, ...span])], anchor: selection.anchor };
+  }
+  const ids = selection.ids.includes(id)
+    ? selection.ids.filter((x) => x !== id)
+    : [...selection.ids, id];
+  return { ids, anchor: id };
+}
+
 export function selectAll(shown: readonly string[]): Selection {
   return { ids: [...shown], anchor: shown[0] ?? null };
 }

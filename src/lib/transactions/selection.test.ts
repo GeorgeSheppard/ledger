@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkboxSelection,
   clickSelection,
   moveSelection,
   noSelection,
@@ -91,5 +92,38 @@ describe('a very large selection', () => {
       clickSelection(selectOnly(ids[0]!), ids, ids[99_999]!, { range: true }).ids
     ).toHaveLength(100_000);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('checkboxSelection', () => {
+  const shown = ['a', 'b', 'c', 'd', 'e'];
+
+  it('toggles a row on and off and moves the anchor', () => {
+    const on = checkboxSelection(noSelection, shown, 'b');
+    expect(on).toEqual({ ids: ['b'], anchor: 'b' });
+    expect(checkboxSelection(on, shown, 'b').ids).toEqual([]);
+  });
+
+  it('keeps other rows selected when toggling', () => {
+    const s = checkboxSelection(checkboxSelection(noSelection, shown, 'a'), shown, 'd');
+    expect(s.ids).toEqual(['a', 'd']);
+  });
+
+  it('shift selects the range from the anchor, in either direction, keeping the anchor', () => {
+    const start = checkboxSelection(noSelection, shown, 'b');
+    expect(checkboxSelection(start, shown, 'd', { range: true })).toEqual({
+      ids: ['b', 'c', 'd'],
+      anchor: 'b',
+    });
+    expect(checkboxSelection(start, shown, 'a', { range: true }).ids).toEqual(['b', 'a']);
+  });
+
+  it('shift adds to an existing selection without duplicates', () => {
+    const s = checkboxSelection({ ids: ['e', 'b'], anchor: 'b' }, shown, 'c', { range: true });
+    expect(s.ids).toEqual(['e', 'b', 'c']);
+  });
+
+  it('shift with no anchor just toggles', () => {
+    expect(checkboxSelection(noSelection, shown, 'c', { range: true }).ids).toEqual(['c']);
   });
 });

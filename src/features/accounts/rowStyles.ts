@@ -7,6 +7,9 @@ import { cn } from '../../ui/cn';
 export const TRANSACTION_GRID =
   'grid grid-cols-[112px_minmax(120px,190px)_minmax(0,1fr)_120px_120px_32px] gap-2';
 
+/** Left padding that leaves room for the row checkbox; the header and editor use it too so columns line up. */
+export const ROW_GUTTER = 'pl-9';
+
 /** Heights of the windowed transaction list's items, which must match what the rows render. */
 export const ROW_HEIGHT = { desktop: 44, mobile: 44 } as const;
 export const MONTH_HEIGHT = 48;

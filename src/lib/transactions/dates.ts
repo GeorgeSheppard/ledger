@@ -84,3 +84,15 @@ export function datePresets(today: IsoDate): DatePreset[] {
     { id: 'this-year', label: 'This year', from: iso(y, 1, 1), to: iso(y, 12, 31) },
   ];
 }
+
+/**
+ * The same day `months` calendar months later (or earlier if negative). A day the target month
+ * does not have lands on that month's last day, so 31 January + 1 month is 28 (or 29) February.
+ */
+export function addMonths(date: IsoDate, months: number): IsoDate {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const index = y * 12 + (m - 1) + months;
+  const year = Math.floor(index / 12);
+  const month = (index % 12) + 1;
+  return iso(year, month, Math.min(d, lastDayOf(year, month)));
+}
