@@ -5,6 +5,7 @@ import {
   newPaycheck,
   paycheckProblem,
   removePaycheck,
+  neighbourAfterRemoval,
   replacePaycheck,
   suggestedNames,
   tidyPaycheck,
@@ -133,5 +134,14 @@ describe('tidyPaycheck', () => {
       })
     );
     expect(tidy.income).toEqual([{ id: 'b', name: 'Salary', amount: 10 }]);
+  });
+});
+
+describe('neighbourAfterRemoval', () => {
+  it('prefers the next one, then the previous, then nothing', () => {
+    expect(neighbourAfterRemoval(['a', 'b', 'c'], 'b')).toBe('c');
+    expect(neighbourAfterRemoval(['a', 'b', 'c'], 'c')).toBe('b');
+    expect(neighbourAfterRemoval(['a'], 'a')).toBeNull();
+    expect(neighbourAfterRemoval(['a'], 'zzz')).toBeNull();
   });
 });

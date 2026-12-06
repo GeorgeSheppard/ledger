@@ -161,3 +161,13 @@ export function replacePaycheck(list: PaycheckList, paycheck: Paycheck): Paychec
 export function removePaycheck(list: PaycheckList, id: string): PaycheckList {
   return { paychecks: list.paychecks.filter((p) => p.id !== id) };
 }
+
+/** What Undo calls deleting a paycheck. */
+export const DELETE_PAYCHECK_LABEL = 'Delete paycheck';
+
+/** The id to focus once `id` is deleted from a display-ordered list: the one after it, else before. */
+export function neighbourAfterRemoval(ids: readonly string[], id: string): string | null {
+  const index = ids.indexOf(id);
+  if (index < 0) return null;
+  return ids[index + 1] ?? ids[index - 1] ?? null;
+}
