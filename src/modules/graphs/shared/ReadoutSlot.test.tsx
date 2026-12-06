@@ -9,8 +9,10 @@ describe('ReadoutSlot', () => {
     const empty = classOf(renderToStaticMarkup(<ReadoutSlot>Hover to see values.</ReadoutSlot>));
     const long = classOf(
       renderToStaticMarkup(
-        <ReadoutSlot>{Array.from({ length: 40 }, (_, i) => `Fake account ${i} £1.00 `)}</ReadoutSlot>,
-      ),
+        <ReadoutSlot>
+          {Array.from({ length: 40 }, (_, i) => `Fake account ${i} £1.00 `)}
+        </ReadoutSlot>
+      )
     );
     expect(empty).toBe(long);
     expect(empty).toContain('h-14');
