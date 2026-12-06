@@ -1,15 +1,15 @@
 /**
  * The one definition of the transaction columns' order, shared by the table header, the rows, the
- * inline editor and keyboard navigation so they cannot drift apart. Amount and running total sit
- * before the category so the amount is entered first and the category can follow from it.
+ * inline editor and keyboard navigation so they cannot drift apart. The running total leads, and
+ * the amount sits before the category so the amount is entered first and the category can follow.
  */
 export type TransactionColumn = 'date' | 'note' | 'amount' | 'total' | 'category';
 
 export const COLUMN_ORDER: readonly TransactionColumn[] = [
+  'total',
   'date',
   'note',
   'amount',
-  'total',
   'category',
 ];
 

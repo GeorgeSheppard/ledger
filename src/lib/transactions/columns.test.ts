@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { COLUMN_ORDER, EDIT_ORDER, GRID_TEMPLATE, neighbourColumn } from './columns';
 
 describe('transaction columns', () => {
-  it('puts amount and total before category', () => {
-    expect(COLUMN_ORDER).toEqual(['date', 'note', 'amount', 'total', 'category']);
+  it('leads with total and puts amount before category', () => {
+    expect(COLUMN_ORDER).toEqual(['total', 'date', 'note', 'amount', 'category']);
   });
 
   it('leaves the computed total out of the editable order', () => {
