@@ -13,10 +13,13 @@ import {
   type PaycheckList,
   type Paycheck,
 } from '../../lib/paychecks/paychecks';
+import { DUPLICATE_PAYCHECK_LABEL, duplicatePaycheck } from '../../lib/paychecks/duplicate';
 import { formatDay, todayIso, yearOf } from '../../lib/transactions/dates';
 import { useShortcut } from '../../state/shortcuts';
 import { ActionButton } from '../../ui/ActionButton';
 import { Card } from '../../ui/Card';
+import { ContextMenu, type ContextMenuState } from '../../ui/ContextMenu';
+import { Tooltip } from '../../ui/Tooltip';
 import { Page } from '../../ui/Page';
 import { cn } from '../../ui/cn';
 import { formatMoney } from '../../modules/graphs/shared/format';
@@ -41,11 +44,13 @@ function PaycheckCard({
   selected,
   onSelect,
   onEdit,
+  onContextMenu,
 }: {
   paycheck: Paycheck;
   selected: boolean;
   onSelect(): void;
   onEdit(): void;
+  onContextMenu(x: number, y: number): void;
 }) {
   const label = `${formatDay(paycheck.date)} ${yearOf(paycheck.date)}`;
   const hasBenefits = paycheck.benefits.length > 0;
@@ -62,6 +67,10 @@ function PaycheckCard({
       )}
       // Focusing selects, so Enter (the paychecks.edit shortcut) edits the focused card.
       onFocus={onSelect}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onContextMenu(event.clientX, event.clientY);
+      }}
       onClick={() => {
         onSelect();
         onEdit();
@@ -112,7 +121,10 @@ export function PaychecksPage() {
     paycheck: Paycheck;
     /** Whether this is a new entry rather than an edit of a saved one. */
     isNew: boolean;
+    /** A fresh copy: start on the date, the one thing that has to change. */
+    focusDate?: boolean;
   } | null>(null);
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -128,10 +140,16 @@ export function PaychecksPage() {
       ?.scrollIntoView({ block: 'nearest' });
   }, [selected]);
 
-  const persist = async (next: PaycheckList, then?: () => void) => {
+  const persist = async (
+    next: PaycheckList,
+    labelOrThen?: string | (() => void),
+    maybeThen?: () => void
+  ) => {
+    const label = typeof labelOrThen === 'string' ? labelOrThen : undefined;
+    const then = typeof labelOrThen === 'function' ? labelOrThen : maybeThen;
     setError(null);
     try {
-      await save(next);
+      await save(next, label);
       then?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -141,6 +159,15 @@ export function PaychecksPage() {
   const startNew = () => setEditor({ paycheck: newPaycheck(list, todayIso()), isNew: true });
   const edit = (paycheck: Paycheck | undefined) =>
     paycheck && setEditor({ paycheck, isNew: false });
+  /** Saves a copy a month later as one undo step, then opens it on its date. */
+  const duplicate = (paycheck: Paycheck | undefined) => {
+    if (!paycheck) return;
+    const copy = duplicatePaycheck(list, paycheck);
+    void persist(addPaycheck(list, copy), DUPLICATE_PAYCHECK_LABEL, () => {
+      setSelected(copy.id);
+      setEditor({ paycheck: copy, isNew: false, focusDate: true });
+    });
+  };
   const step = (delta: number) => {
     if (!paychecks.length) return;
     const index = paychecks.findIndex((p) => p.id === selected);
@@ -170,6 +197,7 @@ export function PaychecksPage() {
   useShortcut('paychecks.down', () => step(1), browsing);
   useShortcut('paychecks.up', () => step(-1), browsing);
   useShortcut('paychecks.edit', () => edit(current), browsing && !!current);
+  useShortcut('paychecks.duplicate', () => duplicate(current), browsing && !!current);
   useShortcut('paychecks.delete', onDelete, browsing && !!current);
 
   return (
@@ -185,6 +213,15 @@ export function PaychecksPage() {
       }
       actions={
         <>
+          <Tooltip content="Copy the selected paycheck to the same day next month, ready to change its date.">
+            <ActionButton
+              shortcut="paychecks.duplicate"
+              disabled={!browsing || !current}
+              onAction={() => duplicate(current)}
+            >
+              Duplicate
+            </ActionButton>
+          </Tooltip>
           <ActionButton
             shortcut="paychecks.new"
             variant="primary"
@@ -219,17 +256,41 @@ export function PaychecksPage() {
                   selected={paycheck.id === selected}
                   onSelect={() => browsing && setSelected(paycheck.id)}
                   onEdit={() => browsing && edit(paycheck)}
+                  onContextMenu={(x, y) => {
+                    if (!browsing) return;
+                    setSelected(paycheck.id);
+                    setMenu({
+                      x,
+                      y,
+                      label: 'Paycheck actions',
+                      items: [
+                        { label: 'Edit', onSelect: () => edit(paycheck) },
+                        { label: 'Duplicate', onSelect: () => duplicate(paycheck) },
+                        {
+                          label: 'Delete',
+                          danger: true,
+                          separated: true,
+                          onSelect: () => {
+                            setSelected(paycheck.id);
+                            void persist(removePaycheck(list, paycheck.id));
+                          },
+                        },
+                      ],
+                    });
+                  }}
                 />
               </div>
             ))}
           </div>
         </>
       )}
+      {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
       {editor && (
         <PaycheckEditor
           key={editor.paycheck.id + (editor.isNew ? 'new' : '')}
           paycheck={editor.paycheck}
           isNew={editor.isNew}
+          focusDate={editor.focusDate}
           list={list}
           onSave={onSave}
           onCancel={() => setEditor(null)}

@@ -9,13 +9,16 @@ import { useLedger, useRepository } from '../../state/ledgerData';
  * Older data is converted when read (see `lib/paychecks/legacy.ts`). Saving goes through the store
  * like any other edit, so it reaches the sheet with the next save.
  */
-export function usePaychecks(): { list: PaycheckList; save(list: PaycheckList): Promise<void> } {
+export function usePaychecks(): {
+  list: PaycheckList;
+  save(list: PaycheckList, label?: string): Promise<void>;
+} {
   const { paychecks } = useLedger();
   const repository = useRepository();
   const list = useMemo(() => parsePaychecks(paychecks), [paychecks]);
   const save = useCallback(
-    (next: PaycheckList) =>
-      repository.savePaychecks(serializePaychecks(next) as unknown as JsonValue),
+    (next: PaycheckList, label?: string) =>
+      repository.savePaychecks(serializePaychecks(next) as unknown as JsonValue, label),
     [repository]
   );
   return { list, save };
