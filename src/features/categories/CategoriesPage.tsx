@@ -17,6 +17,8 @@ import { CategoryRow } from './CategoryRow';
 import { MigrateConfirm } from './MigrateConfirm';
 import { useCategoriesWithUsage, useCategoryActions } from './useCategoriesData';
 import { Page } from '../../ui/Page';
+import { Tooltip } from '../../ui/Tooltip';
+import { RESTORE_TOOLTIP, archivedNotice, restoredNotice } from '../../lib/categories/archiveCopy';
 
 /** `/categories`: add, rename, recolour, reorder and delete categories. */
 export function CategoriesPage() {
@@ -65,6 +67,8 @@ function CategoryList({
   const [writeError, setWriteError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const [notice, setNotice] = useState<string | null>(null);
+  const [archivedOpen, setArchivedOpen] = useState(false);
   const [migrating, setMigrating] = useState<string | null>(null);
   const categories = useMemo(() => activeCategories(allCategories), [allCategories]);
   const archived = useMemo(() => allCategories.filter(isArchived), [allCategories]);
@@ -115,7 +119,15 @@ function CategoryList({
 
   const archive = () => {
     if (!selected || saving) return;
-    void run(() => actions.archive(selected.name), neighbourAfterRemoval(ids, selected.name));
+    const name = selected.name;
+    void run(
+      async () => {
+        await actions.archive(name);
+        setArchivedOpen(true);
+        setNotice(archivedNotice(name));
+      },
+      neighbourAfterRemoval(ids, name)
+    );
   };
 
   const migrate = (to: string, archiveAfter: boolean) => {
@@ -174,6 +186,12 @@ function CategoryList({
         </ActionButton>
       </div>
 
+      {notice && (
+        <p className="mb-3 rounded-lg bg-surface-hover px-3 py-2 text-sm" role="status">
+          {notice}
+        </p>
+      )}
+
       {writeError && (
         <p className="mb-3 rounded-lg bg-negative/10 px-3 py-2 text-sm text-negative" role="alert">
           Could not save: {writeError}
@@ -224,7 +242,11 @@ function CategoryList({
       </div>
 
       {archived.length > 0 && (
-        <details className="mt-6" open={categories.length === 0 || undefined}>
+        <details
+          className="mt-6"
+          open={archivedOpen || categories.length === 0}
+          onToggle={(event) => setArchivedOpen(event.currentTarget.open)}
+        >
           <summary className="cursor-pointer text-sm font-medium text-muted">
             Archived ({archived.length})
           </summary>
@@ -252,13 +274,20 @@ function CategoryList({
                     ? 'Unused'
                     : `${usageOf(usage, category.name)} transactions`}
                 </span>
-                <ActionButton
-                  variant="ghost"
-                  disabled={saving}
-                  onAction={() => void run(() => actions.restore(category.name), category.name)}
-                >
-                  Restore
-                </ActionButton>
+                <Tooltip content={RESTORE_TOOLTIP}>
+                  <ActionButton
+                    variant="ghost"
+                    disabled={saving}
+                    onAction={() =>
+                      void run(async () => {
+                        await actions.restore(category.name);
+                        setNotice(restoredNotice(category.name));
+                      }, category.name)
+                    }
+                  >
+                    Restore
+                  </ActionButton>
+                </Tooltip>
               </div>
             ))}
           </div>
