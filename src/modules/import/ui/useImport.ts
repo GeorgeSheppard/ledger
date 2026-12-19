@@ -44,6 +44,8 @@ export function useImport(accountId: number, existing: Transaction[], categories
     [transactionsByAccount, existing]
   );
   const [overrides, setOverrides] = useState<RowEdits>({});
+  /** Duplicate rows (by line) the user chose to import anyway. */
+  const [forced, setForced] = useState<ReadonlySet<number>>(new Set());
 
   const [parsed, setParsed] = useState<ParsedImport | null>(null);
   const [source, setSource] = useState<{ importer: Importer; input: ImportInput } | null>(null);
@@ -53,14 +55,23 @@ export function useImport(accountId: number, existing: Transaction[], categories
 
   const plan: ImportPlan | null = useMemo(() => {
     if (!parsed || !mapping) return null;
-    return buildImportPlan(parsed.table, mapping, existing, categories, suggestions, overrides);
-  }, [parsed, mapping, existing, categories, suggestions, overrides]);
+    return buildImportPlan(
+      parsed.table,
+      mapping,
+      existing,
+      categories,
+      suggestions,
+      overrides,
+      forced
+    );
+  }, [parsed, mapping, existing, categories, suggestions, overrides, forced]);
 
   const clear = useCallback(() => {
     setParsed(null);
     setSource(null);
     setMapping(null);
     setOverrides({});
+    setForced(new Set());
   }, []);
 
   /** Reads `input` with any importer. Sets `error` and clears the screen when nothing was read. */
@@ -75,6 +86,7 @@ export function useImport(accountId: number, existing: Transaction[], categories
           keepInvert && prev ? { ...next.mapping, invertAmounts: prev.invertAmounts } : next.mapping
         );
         setOverrides({});
+        setForced(new Set());
       } catch (e) {
         clear();
         setError(e instanceof Error ? e.message : String(e));
@@ -109,13 +121,16 @@ export function useImport(accountId: number, existing: Transaction[], categories
   const setHasHeader = useCallback(
     (hasHeader: boolean) => {
       if (!parsed) return;
-      const table = toTable(parsed.grid, hasHeader);
+      const regrouped = toTable(parsed.grid, hasHeader);
+      // Pasted text drops its unreadable lines before the grid exists, so keep what it recorded.
+      const table = parsed.dates ? { ...regrouped, leftOut: parsed.table.leftOut } : regrouped;
       setParsed({ ...parsed, table });
       setMapping((prev) => ({
         ...guessMapping(table),
         invertAmounts: prev?.invertAmounts ?? false,
       }));
       setOverrides({});
+      setForced(new Set());
     },
     [parsed]
   );
@@ -169,6 +184,13 @@ export function useImport(accountId: number, existing: Transaction[], categories
     resetField: (line: number, field: EditableField) =>
       setOverrides((o) => withoutFieldEdit(o, line, field)),
     setHasHeader,
+    forced,
+    toggleForced: (line: number) =>
+      setForced((f) => {
+        const next = new Set(f);
+        if (!next.delete(line)) next.add(line);
+        return next;
+      }),
     plan,
     error,
     importing,

@@ -1,6 +1,12 @@
 import type { IsoDate } from '../../../lib/domain/types';
 import { looksLikeSplitwise, parseSplitwise } from '../../../lib/splitwise/splitwise';
-import { guessMapping, toTable, type ColumnMapping, type CsvTable } from '../shared/mapping';
+import {
+  guessMapping,
+  toTable,
+  type ColumnMapping,
+  type CsvTable,
+  type LeftOutRow,
+} from '../shared/mapping';
 import { parseAmount, parseDate } from '../shared/values';
 
 /**
@@ -373,6 +379,10 @@ export function parsePastedText(text: string, options: PasteOptions = {}): Paste
   /** End-of-day balance printed on a date heading, for the first transaction listed under it. */
   let dayBalance: number | null = null;
   let unused = 0;
+  /** Lines that carry an amount but are not transactions, so the preview can show them as skipped. */
+  const leftOut: LeftOutRow[] = [];
+  const dropLine = (index: number, reason: string) =>
+    leftOut.push({ line: index + 1, cells: [rawLines[index]!.trim()], reason });
 
   for (const [index, raw] of rawLines.entries()) {
     let line = cleanLine(raw);
@@ -415,6 +425,7 @@ export function parsePastedText(text: string, options: PasteOptions = {}): Paste
     }
 
     if (SUMMARY_LINE.test(note)) {
+      dropLine(index, 'Summary or balance line, not a transaction');
       pending = [];
       continue;
     }
@@ -425,11 +436,13 @@ export function parsePastedText(text: string, options: PasteOptions = {}): Paste
       pending = [];
       refs = [];
       dayBalance = tokens[0]!.value;
+      dropLine(index, 'End-of-day balance, not a transaction');
       continue;
     }
     const date: IsoDate | null = ownDate ?? currentDate;
     if (!date) {
       unused++;
+      dropLine(index, 'Has an amount but no date');
       pending = [];
       continue;
     }
@@ -439,6 +452,7 @@ export function parsePastedText(text: string, options: PasteOptions = {}): Paste
     const plain = tokens.filter((t) => !t.balance);
     const amount = plain[0];
     if (!amount) {
+      dropLine(index, 'Only a balance, not a transaction');
       pending = [];
       continue;
     }
@@ -504,6 +518,7 @@ export function parsePastedText(text: string, options: PasteOptions = {}): Paste
       rows,
       lines: drafts.map((d) => d.line),
       hasHeader: true,
+      leftOut,
     },
     mapping: { ...TEXT_MAPPING },
     warnings,

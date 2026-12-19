@@ -104,3 +104,25 @@ export const UncategorisedRows: Story = {
     await within(canvasElement).findByText(/uncategorised · next/);
   },
 };
+
+/** A title line above the table, a row already in the account, and a row with no readable date. */
+const SKIPPED_CSV = `Statement for Current account
+Date,Description,Amount
+2026-04-03,Supermarket,-64.20
+2026-11-03,Zorbo Hardware,-31.40
+not a date,Quillfeather Books,-14.99
+2026-11-08,Mapleton Garage,-120.00
+`;
+
+export const SkippedRows: Story = {
+  render,
+  play: async ({ canvasElement }) => {
+    const input = await waitFor(() => {
+      const found = canvasElement.querySelector<HTMLInputElement>('input[type="file"]');
+      if (!found) throw new Error('file input not ready');
+      return found;
+    });
+    await userEvent.upload(input, new File([SKIPPED_CSV], 'bank-export.csv', { type: 'text/csv' }));
+    await within(canvasElement).findByText(/Skipping 3/);
+  },
+};

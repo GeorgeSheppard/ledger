@@ -35,7 +35,7 @@ describe('buildImportPlan', () => {
     const plan = buildImportPlan(table, guessMapping(table), existing, categories);
     expect(plan.problems).toEqual([]);
     expect(plan.rows.map((r) => r.status)).toEqual(['new', 'new', 'existing', 'invalid']);
-    expect(plan.counts).toEqual({ new: 2, existing: 1, invalid: 1 });
+    expect(plan.counts).toEqual({ new: 2, existing: 1, invalid: 1, 'left-out': 0 });
     expect(plan.toAdd).toEqual([
       { date: '2026-03-06', amount: -20, note: 'Sainsburys', category: 'Groceries' },
       { date: '2026-03-07', amount: -4.2, note: 'Pret', category: 'Eating out' },

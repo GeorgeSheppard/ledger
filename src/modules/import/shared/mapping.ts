@@ -6,6 +6,15 @@ import { detectDateFormat, parseAmount, parseDate, type DateFormat } from './val
  * what, and converting each row with a (possibly user-corrected) mapping.
  */
 
+/** A line of the file that was not turned into a row at all, kept so it can be shown as skipped. */
+export interface LeftOutRow {
+  /** 1-based line in the file or pasted text. */
+  line: number;
+  cells: string[];
+  /** Why it was left out, in plain words. */
+  reason: string;
+}
+
 export interface CsvTable {
   /** Column names. Generated (`Column 1`, …) when the file has no header row. */
   headers: string[];
@@ -14,6 +23,8 @@ export interface CsvTable {
   /** 1-based line in the file of each data row, for error messages. */
   lines: number[];
   hasHeader: boolean;
+  /** Lines the importer dropped before the rows above (titles, notes, unreadable lines). */
+  leftOut?: LeftOutRow[];
 }
 
 /** Column indexes for each field; null when the CSV has no such column. */
@@ -149,6 +160,14 @@ export function toTable(parsed: readonly string[][], hasHeader?: boolean): CsvTa
     rows: dataRows.map(pad),
     lines: dataRows.map((_, i) => start + i + (header ? 2 : 1)),
     hasHeader: header,
+    leftOut: parsed
+      .slice(0, start)
+      .map((cells, i) => ({
+        line: i + 1,
+        cells: [...cells],
+        reason: 'Above the table of transactions',
+      }))
+      .filter((r) => r.cells.some((c) => c.trim() !== '')),
   };
 }
 
