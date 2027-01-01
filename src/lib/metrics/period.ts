@@ -18,6 +18,16 @@ function wholeMonths(period: Period): boolean {
   return period.from.endsWith('-01') && period.to === monthEnd(monthOf(period.to));
 }
 
+/**
+ * The period without any days after `today`, for graphs of a balance: nothing has happened yet
+ * after today, so drawing them only shows a flat line into the future. A period that starts after
+ * today is returned as it is, so there is still something to draw.
+ */
+export function clampToToday(period: Period, today: IsoDate): Period {
+  if (period.to <= today || period.from > today) return period;
+  return { from: period.from, to: today };
+}
+
 export function periodDays(period: Period): number {
   return Math.round((dayStart(period.to) - dayStart(period.from)) / DAY_MS) + 1;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeTransactions } from './testing';
 import {
+  clampToToday,
   defaultPeriod,
   firstDate,
   monthPeriod,
@@ -59,5 +60,22 @@ describe('period', () => {
     expect(periodPresets('2026-10-25').map((p) => p.id)).not.toContain('all');
     const all = periodPresets('2026-10-25', firstDate(ledgers)).at(-1)!;
     expect(all.period).toEqual({ from: '2026-03-10', to: '2026-10-25' });
+  });
+});
+
+describe('clampToToday', () => {
+  it('cuts a period that runs past today', () => {
+    expect(clampToToday({ from: '2026-08-01', to: '2027-01-31' }, '2027-01-01')).toEqual({
+      from: '2026-08-01',
+      to: '2027-01-01',
+    });
+  });
+  it('leaves a period that has already ended', () => {
+    const p = { from: '2026-08-01', to: '2026-12-31' };
+    expect(clampToToday(p, '2027-01-01')).toBe(p);
+  });
+  it('leaves a period that starts in the future', () => {
+    const p = { from: '2027-02-01', to: '2027-02-28' };
+    expect(clampToToday(p, '2027-01-01')).toBe(p);
   });
 });
