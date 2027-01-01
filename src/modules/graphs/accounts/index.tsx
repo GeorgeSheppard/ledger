@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { clampToToday } from '../../../lib/metrics/period';
+import { todayIso } from '../../../lib/transactions/dates';
 import { buildTimeSeries } from '../../../lib/metrics/timeSeries';
 import type { Graph } from '../types';
 import { ChartLegend } from '../shared/ChartLegend';
@@ -22,7 +24,8 @@ export const accountsGraph: Graph = {
   }) {
     const [showNetWorth, setShowNetWorth] = useState(true);
     const series = useMemo(
-      () => buildTimeSeries(ledgers, accountIds, period, ignoredCategories),
+      () =>
+        buildTimeSeries(ledgers, accountIds, clampToToday(period, todayIso()), ignoredCategories),
       [ledgers, accountIds, period, ignoredCategories]
     );
     const lines = ledgers.map(({ account }) => ({
