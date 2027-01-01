@@ -94,7 +94,8 @@ export function useImport(
         setSource({ importer, input });
         setMappingState((prev) => ({
           ...next.mapping,
-          invertAmounts: keepInvert && prev ? prev.invertAmounts : wantsInvert(),
+          invertAmounts:
+            keepInvert && prev ? prev.invertAmounts : next.signsNormalised ? false : wantsInvert(),
         }));
         setOverrides({});
         setForced(new Set());

@@ -17,6 +17,7 @@ export const pastedTextImporter: Importer = {
       table: parsed.table,
       mapping: parsed.mapping,
       warnings: parsed.warnings,
+      signsNormalised: parsed.signsNormalised,
       dates: { ambiguous: parsed.ambiguousDates, dayFirst: parsed.dayFirst },
     };
   },

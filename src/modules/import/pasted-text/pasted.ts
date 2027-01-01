@@ -7,6 +7,7 @@ import {
   type CsvTable,
   type LeftOutRow,
 } from '../shared/mapping';
+import { looksLikeCardActivity, parseCardActivity } from './cardActivity';
 import { parseAmount, parseDate } from '../shared/values';
 
 /**
@@ -31,6 +32,8 @@ export interface PastedParse {
   ambiguousDates: boolean;
   /** Whether numeric dates were read day first. */
   dayFirst: boolean;
+  /** The parser already produced money-terms signs, so "Invert amounts" should start off. */
+  signsNormalised?: boolean;
 }
 
 export interface PasteOptions {
@@ -344,6 +347,31 @@ export function parsePastedText(text: string, options: PasteOptions = {}): Paste
         ],
         ambiguousDates: false,
         dayFirst: options.dayFirst ?? true,
+      };
+    }
+  }
+
+  if (looksLikeCardActivity(text)) {
+    const { entries, warnings } = parseCardActivity(text, (day, month, year) =>
+      parseDate(`${day} ${MONTHS[month - 1]} ${year ?? inferYear(today, month, day)}`, 'dmy-name')
+    );
+    if (entries.length > 0) {
+      return {
+        kind: 'text',
+        table: {
+          headers: TEXT_HEADERS,
+          rows: entries.map((e) => [e.date, e.description, formatAmount(e.amount)]),
+          lines: entries.map((_, i) => i + 1),
+          hasHeader: true,
+        },
+        mapping: { ...TEXT_MAPPING },
+        warnings: [
+          'Card activity lists charges as plain amounts and credits as negative. Charges are imported as money out and credits as money in.',
+          ...warnings,
+        ],
+        ambiguousDates: false,
+        dayFirst: options.dayFirst ?? true,
+        signsNormalised: true,
       };
     }
   }
