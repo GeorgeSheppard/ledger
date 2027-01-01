@@ -14,7 +14,7 @@ import {
   selectionAfterDelete,
   type ListItem,
 } from '../../lib/transactions/display';
-import { duplicateBatches, duplicateLabel } from '../../lib/transactions/duplicate';
+import { duplicateBatches, duplicateLabel, rowsByAccount } from '../../lib/transactions/duplicate';
 import { transactionKey } from '../../lib/transactions/duplicates';
 import {
   draftFromTransaction,
@@ -433,10 +433,7 @@ export function TransactionTable({
       const only = rows.length === 1 ? rows[0] : undefined;
       const next = only ? selectionAfterDelete(transactions, only) : null;
       // Rows are numbered within their own account, so each account is deleted from separately.
-      const rowsByAccount = new Map<number, number[]>();
-      for (const t of rows)
-        rowsByAccount.set(t.accountId, [...(rowsByAccount.get(t.accountId) ?? []), t.row]);
-      for (const [accountId, accountRows] of rowsByAccount)
+      for (const [accountId, accountRows] of rowsByAccount(rows))
         await actions.deleteTransactions(accountId, accountRows);
       // After deleting one row, keep going from the row that took its place.
       // Deleting rows outside the selection (a right-click elsewhere) leaves the selection alone.
@@ -486,6 +483,21 @@ export function TransactionTable({
     }
   };
 
+  /** Flips the sign of the rows, for a file that was imported with spending the wrong way round. */
+  const invertRows = async (rows: Transaction[]) => {
+    if (rows.length === 0 || saving) return;
+    setSaving(true);
+    setWriteError(null);
+    try {
+      for (const [accountId, accountRows] of rowsByAccount(rows))
+        await actions.invertTransactions(accountId, accountRows);
+    } catch (error) {
+      setWriteError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const showOnly = (patch: Partial<TransactionFilters>) => {
     setFilters({ ...noFilters, ...patch });
     setPanelOpen(true);
@@ -524,6 +536,11 @@ export function TransactionTable({
       disabled: busy,
       onSelect: () => void duplicateRow(t),
       separated: true,
+    },
+    {
+      label: 'Invert amount',
+      disabled: busy || t.amount === 0,
+      onSelect: () => void invertRows([t]),
     },
     {
       label: 'Delete 1 transaction',
@@ -566,6 +583,11 @@ export function TransactionTable({
           label: `Duplicate ${count} transactions to next month`,
           disabled: busy,
           onSelect: () => void duplicateRows(rows),
+        },
+        {
+          label: `Invert ${count} amounts`,
+          disabled: busy,
+          onSelect: () => void invertRows(rows),
         },
         {
           label: `Delete ${count} transactions`,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../domain/types';
 import { addMonths } from './dates';
-import { duplicateBatches, duplicateLabel } from './duplicate';
+import { duplicateBatches, duplicateLabel, rowsByAccount } from './duplicate';
 
 const row = (id: string, accountId: number, date: string, note = 'Rent'): Transaction =>
   ({ id, accountId, row: 2, date, category: 'Bills', amount: -500, note, total: 0 }) as Transaction;
@@ -34,5 +34,19 @@ describe('duplicateBatches', () => {
   it('labels the undo step', () => {
     expect(duplicateLabel(1)).toBe('Duplicate 1 transaction');
     expect(duplicateLabel(3)).toBe('Duplicate 3 transactions');
+  });
+});
+
+describe('rowsByAccount', () => {
+  it('groups row numbers by account', () => {
+    const rows = [
+      { ...row('a', 1, '2026-01-01'), row: 2 },
+      { ...row('b', 2, '2026-01-01'), row: 3 },
+      { ...row('c', 1, '2026-01-01'), row: 4 },
+    ];
+    expect([...rowsByAccount(rows)]).toEqual([
+      [1, [2, 4]],
+      [2, [3]],
+    ]);
   });
 });

@@ -241,6 +241,20 @@ export function deleteTransactions(
   return { ...data, rows: { ...data.rows, [accountId]: rows.filter((_, i) => !doomed.has(i)) } };
 }
 
+/** Flips the sign of several rows at once (money in becomes money out and back). Row numbers are as they are now. */
+export function invertTransactions(
+  data: LedgerData,
+  accountId: number,
+  rowNumbers: readonly number[]
+): LedgerData {
+  const rows = accountRows(data, accountId);
+  const chosen = new Set(rowNumbers.map((row) => rowIndex(rows, row)));
+  const next = rows.map((r, i) =>
+    chosen.has(i) && r.amount !== 0 ? { ...r, amount: -r.amount } : r
+  );
+  return { ...data, rows: { ...data.rows, [accountId]: next } };
+}
+
 export function saveCategories(data: LedgerData, categories: readonly Category[]): LedgerData {
   return { ...data, categories: categories.map((c) => ({ ...c })) };
 }

@@ -238,6 +238,13 @@ export class LedgerStore implements LedgerRepository {
     );
   }
 
+  async invertTransactions(accountId: number, rows: number[]): Promise<void> {
+    this.apply(
+      edit.invertTransactions(this.current, accountId, rows),
+      `Invert ${count(rows.length, 'amount')}`
+    );
+  }
+
   async listCategories(): Promise<Category[]> {
     return structuredClone(this.snapshot.categories);
   }

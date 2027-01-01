@@ -28,7 +28,7 @@ interface ImportDialogProps {
  */
 export function ImportDialog({ account, transactions, categories, onClose }: ImportDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const importer = useImport(account.id, transactions, categories);
+  const importer = useImport(account.id, transactions, categories, { accountName: account.name });
   const { file, mapping, plan, pasted } = importer;
   const [pasting, setPasting] = useState(false);
 

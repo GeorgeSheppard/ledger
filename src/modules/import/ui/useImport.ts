@@ -17,6 +17,12 @@ import {
   type RowEdits,
 } from '../shared/rowEdits';
 import { guessMapping, toTable, type ColumnMapping } from '../shared/mapping';
+import {
+  browserPreferenceStore,
+  rememberInvert,
+  rememberedInvert,
+  type PreferenceStore,
+} from '../shared/invertPreference';
 import { useLedger, useLedgerMutation } from '../../../state/ledgerData';
 
 /**
@@ -34,7 +40,19 @@ export interface PastedSource {
 }
 
 /** `existing` and `categories` are what the account page already shows, so nothing is re-read. */
-export function useImport(accountId: number, existing: Transaction[], categories: Category[]) {
+export function useImport(
+  accountId: number,
+  existing: Transaction[],
+  categories: Category[],
+  /** Account name and where to remember "Invert amounts" between imports. */
+  remember?: { accountName: string; store?: PreferenceStore }
+) {
+  const preferences = useMemo(() => remember?.store ?? browserPreferenceStore(), [remember?.store]);
+  const accountName = remember?.accountName;
+  const wantsInvert = useCallback(
+    () => (accountName ? rememberedInvert(preferences, accountName) : false),
+    [accountName, preferences]
+  );
   const mutate = useLedgerMutation();
   const { transactionsByAccount } = useLedger();
   // Past transactions from every account, so a shop seen in one account is known in the others;
@@ -49,7 +67,7 @@ export function useImport(accountId: number, existing: Transaction[], categories
 
   const [parsed, setParsed] = useState<ParsedImport | null>(null);
   const [source, setSource] = useState<{ importer: Importer; input: ImportInput } | null>(null);
-  const [mapping, setMapping] = useState<ColumnMapping | null>(null);
+  const [mapping, setMappingState] = useState<ColumnMapping | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
@@ -69,7 +87,7 @@ export function useImport(accountId: number, existing: Transaction[], categories
   const clear = useCallback(() => {
     setParsed(null);
     setSource(null);
-    setMapping(null);
+    setMappingState(null);
     setOverrides({});
     setForced(new Set());
   }, []);
@@ -82,9 +100,10 @@ export function useImport(accountId: number, existing: Transaction[], categories
         const next = importer.parse(input, options);
         setParsed(next);
         setSource({ importer, input });
-        setMapping((prev) =>
-          keepInvert && prev ? { ...next.mapping, invertAmounts: prev.invertAmounts } : next.mapping
-        );
+        setMappingState((prev) => ({
+          ...next.mapping,
+          invertAmounts: keepInvert && prev ? prev.invertAmounts : wantsInvert(),
+        }));
         setOverrides({});
         setForced(new Set());
       } catch (e) {
@@ -92,7 +111,19 @@ export function useImport(accountId: number, existing: Transaction[], categories
         setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [clear]
+    [clear, wantsInvert]
+  );
+
+  /** Changes the mapping; switching "Invert amounts" is remembered for this account's next import. */
+  const setMapping = useCallback(
+    (next: ColumnMapping) => {
+      setMappingState((prev) => {
+        if (accountName && prev && prev.invertAmounts !== next.invertAmounts)
+          rememberInvert(preferences, accountName, next.invertAmounts);
+        return next;
+      });
+    },
+    [accountName, preferences]
   );
 
   const loadFile = useCallback(
@@ -125,7 +156,7 @@ export function useImport(accountId: number, existing: Transaction[], categories
       // Pasted text drops its unreadable lines before the grid exists, so keep what it recorded.
       const table = parsed.dates ? { ...regrouped, leftOut: parsed.table.leftOut } : regrouped;
       setParsed({ ...parsed, table });
-      setMapping((prev) => ({
+      setMappingState((prev) => ({
         ...guessMapping(table),
         invertAmounts: prev?.invertAmounts ?? false,
       }));
