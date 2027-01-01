@@ -24,3 +24,10 @@ export function duplicateBatches(rows: readonly Transaction[], months = 1): Dupl
 export function duplicateLabel(count: number): string {
   return `Duplicate ${count} transaction${count === 1 ? '' : 's'}`;
 }
+
+/** Row numbers of `rows` grouped by account, since rows are numbered within their own account. */
+export function rowsByAccount(rows: readonly Transaction[]): Map<number, number[]> {
+  const byAccount = new Map<number, number[]>();
+  for (const t of rows) byAccount.set(t.accountId, [...(byAccount.get(t.accountId) ?? []), t.row]);
+  return byAccount;
+}

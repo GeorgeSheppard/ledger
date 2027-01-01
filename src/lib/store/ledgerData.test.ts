@@ -4,6 +4,7 @@ import {
   addTransactions,
   deleteTransaction,
   deleteTransactions,
+  invertTransactions,
   rebase,
   renameAccount,
   renameCategory,
@@ -80,6 +81,23 @@ describe('updateTransaction and deleteTransaction', () => {
     expect(notes(deleteTransactions(data, 1, [4, 2]))).toEqual(['b']);
     expect(() => deleteTransactions(data, 1, [2, 9])).toThrow('Unknown row');
     expect(() => updateTransaction(data, 1, 1, tx('2026-01-01', 1))).toThrow('Unknown row');
+  });
+});
+
+describe('invertTransactions', () => {
+  const data = ledger([
+    tx('2026-01-01', 10, 'a'),
+    tx('2026-01-02', -20, 'b'),
+    tx('2026-01-03', 0, 'c'),
+  ]);
+
+  it('flips the sign of the chosen rows only', () => {
+    const next = invertTransactions(data, 1, [2, 3]);
+    expect(next.rows[1]!.map((r) => r.amount)).toEqual([-10, 20, 0]);
+  });
+
+  it('rejects unknown rows', () => {
+    expect(() => invertTransactions(data, 1, [9])).toThrow('Unknown row');
   });
 });
 
