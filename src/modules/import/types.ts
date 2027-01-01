@@ -24,6 +24,11 @@ export interface ParsedImport {
   mapping: ColumnMapping;
   /** Things the user should double check, in plain words. */
   warnings: string[];
+  /**
+   * The importer already converted signs to money terms (spending negative) from what the source
+   * means, so the remembered per-account "Invert amounts" must not be applied on top.
+   */
+  signsNormalised?: boolean;
   /** Set by importers that read free-form dates, so the screen can offer day/month order. */
   dates?: { ambiguous: boolean; dayFirst: boolean };
 }
