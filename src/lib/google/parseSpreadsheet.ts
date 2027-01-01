@@ -182,6 +182,12 @@ export function parseSpreadsheet(
   }
   // `_Metadata` replaces `_Categories`; the old tab is only read while there is no new one.
   data.categories = metadata ? metadata.categories : legacyCategories;
+  // Settings for an account that no longer exists are dropped.
+  const accountNames = new Set(data.accounts.map((a) => a.name.toLowerCase()));
+  const inverted = (metadata?.invertOnImport ?? []).filter((n) =>
+    accountNames.has(n.toLowerCase())
+  );
+  if (inverted.length > 0) data.invertOnImport = inverted;
   if (metadata && legacyReport) {
     legacyReport.imported = false;
     legacyReport.reason = `Not read: the ${METADATA_TAB} tab holds the categories now, so this older tab is ignored.`;

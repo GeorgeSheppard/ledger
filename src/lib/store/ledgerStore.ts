@@ -245,6 +245,13 @@ export class LedgerStore implements LedgerRepository {
     );
   }
 
+  async setInvertOnImport(accountName: string, inverted: boolean): Promise<void> {
+    this.apply(
+      edit.setInvertOnImport(this.current, accountName, inverted),
+      `${inverted ? 'Invert' : 'Do not invert'} imports into ${accountName}`
+    );
+  }
+
   async listCategories(): Promise<Category[]> {
     return structuredClone(this.snapshot.categories);
   }

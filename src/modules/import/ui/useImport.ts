@@ -17,12 +17,6 @@ import {
   type RowEdits,
 } from '../shared/rowEdits';
 import { guessMapping, toTable, type ColumnMapping } from '../shared/mapping';
-import {
-  browserPreferenceStore,
-  rememberInvert,
-  rememberedInvert,
-  type PreferenceStore,
-} from '../shared/invertPreference';
 import { useLedger, useLedgerMutation } from '../../../state/ledgerData';
 
 /**
@@ -44,17 +38,15 @@ export function useImport(
   accountId: number,
   existing: Transaction[],
   categories: Category[],
-  /** Account name and where to remember "Invert amounts" between imports. */
-  remember?: { accountName: string; store?: PreferenceStore }
+  /** Imports into this account start with "Invert amounts" on or off as last chosen, kept in the sheet. */
+  accountName: string
 ) {
-  const preferences = useMemo(() => remember?.store ?? browserPreferenceStore(), [remember?.store]);
-  const accountName = remember?.accountName;
-  const wantsInvert = useCallback(
-    () => (accountName ? rememberedInvert(preferences, accountName) : false),
-    [accountName, preferences]
-  );
   const mutate = useLedgerMutation();
-  const { transactionsByAccount } = useLedger();
+  const { transactionsByAccount, invertOnImport } = useLedger();
+  const wantsInvert = useCallback(
+    () => invertOnImport.some((n) => n.toLowerCase() === accountName.toLowerCase()),
+    [invertOnImport, accountName]
+  );
   // Past transactions from every account, so a shop seen in one account is known in the others;
   // amounts are only matched within this account.
   const suggestions = useMemo(
@@ -117,13 +109,13 @@ export function useImport(
   /** Changes the mapping; switching "Invert amounts" is remembered for this account's next import. */
   const setMapping = useCallback(
     (next: ColumnMapping) => {
-      setMappingState((prev) => {
-        if (accountName && prev && prev.invertAmounts !== next.invertAmounts)
-          rememberInvert(preferences, accountName, next.invertAmounts);
-        return next;
-      });
+      if (mapping && mapping.invertAmounts !== next.invertAmounts)
+        void mutate((r) => r.setInvertOnImport(accountName, next.invertAmounts)).catch((e) =>
+          setError(e instanceof Error ? e.message : String(e))
+        );
+      setMappingState(next);
     },
-    [accountName, preferences]
+    [mapping, mutate, accountName]
   );
 
   const loadFile = useCallback(
