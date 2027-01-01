@@ -36,6 +36,9 @@ export interface LedgerRepository {
   /** Flips the sign of several rows' amounts in one step. `rows` are the row numbers as they are now. */
   invertTransactions(accountId: number, rows: number[]): Promise<void>;
 
+  /** Remembers (in `Ledger_Metadata`) whether imports into the account start with "Invert amounts" on. */
+  setInvertOnImport(accountName: string, inverted: boolean): Promise<void>;
+
   listCategories(): Promise<Category[]>;
   /** Replaces the whole category list. */
   saveCategories(categories: Category[]): Promise<void>;

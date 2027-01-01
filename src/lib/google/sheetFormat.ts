@@ -167,10 +167,11 @@ export const METADATA_COLUMNS = ['Type', 'Name', 'Setting', 'Value'] as const;
 /**
  * One row of `Ledger_Metadata`: `category | Food | color | #4f7cff`, `category | Transfers | excluded | TRUE`,
  * `category | Gym | archived | TRUE`, `category | Rent | account | Current` (once per account the category is limited to; none means
- * global).
+ * global), and `account | Harbour Visa | invert_on_import | TRUE` for an account whose imports start with
+ * "Invert amounts" on.
  */
 export interface MetadataEntry {
-  type: 'category';
+  type: 'category' | 'account';
   name: string;
   setting: string;
   value: string | boolean;
@@ -187,11 +188,13 @@ const flagSchema = z
  */
 export function parseMetadata(values: readonly (readonly unknown[])[]): {
   categories: Category[];
+  invertOnImport: string[];
 } {
   const categories: Category[] = [];
   const excluded: string[] = [];
   const archived: string[] = [];
   const scoped: { name: string; account: string }[] = [];
+  const invertOnImport: string[] = [];
   for (const cells of values) {
     const [type, name, setting] = [0, 1, 2].map((i) => textCell(cells[i]));
     if (!name) continue;
@@ -203,6 +206,13 @@ export function parseMetadata(values: readonly (readonly unknown[])[]): {
       archived.push(name);
     else if (type === 'category' && setting === 'account' && textCell(cells[3]))
       scoped.push({ name, account: textCell(cells[3]) });
+    else if (
+      type === 'account' &&
+      setting === 'invert_on_import' &&
+      flagSchema.parse(cells[3] ?? false) &&
+      !invertOnImport.some((n) => n.toLowerCase() === name.toLowerCase())
+    )
+      invertOnImport.push(name);
   }
   // Settings may come before or after the category's colour row, so they are applied at the end.
   // A category with only a setting row (no colour yet) still exists; the store gives it a colour.
@@ -221,11 +231,14 @@ export function parseMetadata(values: readonly (readonly unknown[])[]): {
     if (!known) categories.push((known = { name, color: '' }));
     if (!known.accounts?.includes(account)) known.accounts = [...(known.accounts ?? []), account];
   }
-  return { categories };
+  return { categories, invertOnImport };
 }
 
 /** Everything `Ledger_Metadata` holds for these categories, in the order it is written. */
-export function metadataEntries(categories: readonly Category[]): MetadataEntry[] {
+export function metadataEntries(
+  categories: readonly Category[],
+  invertOnImport: readonly string[] = []
+): MetadataEntry[] {
   return [
     ...categories.map((c): MetadataEntry => ({
       type: 'category',
@@ -257,6 +270,12 @@ export function metadataEntries(categories: readonly Category[]): MetadataEntry[
         value: account,
       }))
     ),
+    ...invertOnImport.map((name): MetadataEntry => ({
+      type: 'account',
+      name,
+      setting: 'invert_on_import',
+      value: true,
+    })),
   ];
 }
 

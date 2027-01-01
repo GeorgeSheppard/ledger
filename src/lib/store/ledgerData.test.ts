@@ -11,6 +11,7 @@ import {
   migrateCategory,
   countCategoryUse,
   sameData,
+  setInvertOnImport,
   sortAllByDate,
   toSnapshot,
   updateTransaction,
@@ -81,6 +82,22 @@ describe('updateTransaction and deleteTransaction', () => {
     expect(notes(deleteTransactions(data, 1, [4, 2]))).toEqual(['b']);
     expect(() => deleteTransactions(data, 1, [2, 9])).toThrow('Unknown row');
     expect(() => updateTransaction(data, 1, 1, tx('2026-01-01', 1))).toThrow('Unknown row');
+  });
+});
+
+describe('setInvertOnImport', () => {
+  const data = ledger([]);
+
+  it('adds and removes an account, ignoring case', () => {
+    const on = setInvertOnImport(data, 'Current', true);
+    expect(on.invertOnImport).toEqual(['Current']);
+    expect(setInvertOnImport(on, 'current', false).invertOnImport).toBeUndefined();
+  });
+
+  it('counts as a change, and follows a rename', () => {
+    const on = setInvertOnImport(data, 'Current', true);
+    expect(sameData(data, on)).toBe(false);
+    expect(renameAccount(on, 1, 'Visa').invertOnImport).toEqual(['Visa']);
   });
 });
 

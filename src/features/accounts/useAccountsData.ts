@@ -92,6 +92,8 @@ export function useAccountActions() {
       mutate((r) => r.deleteTransactions(accountId, rows)),
     invertTransactions: (accountId: number, rows: number[]) =>
       mutate((r) => r.invertTransactions(accountId, rows)),
+    setInvertOnImport: (accountName: string, inverted: boolean) =>
+      mutate((r) => r.setInvertOnImport(accountName, inverted)),
     saveCategories: (categories: Category[]) => mutate((r) => r.saveCategories(categories)),
   };
 }

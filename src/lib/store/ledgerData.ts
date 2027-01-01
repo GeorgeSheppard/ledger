@@ -24,6 +24,8 @@ export interface LedgerSnapshot {
   /** Transactions per account id, oldest first. */
   transactionsByAccount: Record<number, Transaction[]>;
   categories: Category[];
+  /** Names of the accounts whose imports start with "Invert amounts" on. */
+  invertOnImport: string[];
   paychecks: JsonValue | null;
   /** Tabs ignored on load, so the UI can say why a tab is missing. */
   skippedTabs: SkippedTab[];
@@ -54,6 +56,7 @@ export function toSnapshot(
     accounts: data.accounts,
     transactionsByAccount,
     categories: data.categories,
+    invertOnImport: data.invertOnImport ?? [],
     paychecks: data.paychecks ?? null,
     skippedTabs,
     tabReports,
@@ -189,7 +192,21 @@ export function renameAccount(data: LedgerData, accountId: number, name: string)
         ? { ...c, accounts: c.accounts.map((n) => (n === old ? name : n)) }
         : c
     ),
+    invertOnImport: data.invertOnImport?.map((n) => (n === old ? name : n)),
   };
+}
+
+/** Sets whether imports into the account start with "Invert amounts" on. Account names match ignoring case. */
+export function setInvertOnImport(
+  data: LedgerData,
+  accountName: string,
+  inverted: boolean
+): LedgerData {
+  const others = (data.invertOnImport ?? []).filter(
+    (n) => n.toLowerCase() !== accountName.toLowerCase()
+  );
+  const next = inverted ? [...others, accountName] : others;
+  return { ...data, invertOnImport: next.length > 0 ? next : undefined };
 }
 
 export function addTransactions(
@@ -363,6 +380,7 @@ export function sameData(a: LedgerData, b: LedgerData): boolean {
       );
     }) &&
     sameCategories(a.categories, b.categories) &&
+    (a.invertOnImport ?? []).join('\n') === (b.invertOnImport ?? []).join('\n') &&
     sameJson(a.paychecks, b.paychecks)
   );
 }
@@ -406,6 +424,10 @@ export function rebase(fresh: LedgerData, base: LedgerData, local: LedgerData): 
     categories: sameCategories(local.categories, base.categories)
       ? fresh.categories
       : local.categories,
+    invertOnImport:
+      (local.invertOnImport ?? []).join('\n') === (base.invertOnImport ?? []).join('\n')
+        ? fresh.invertOnImport
+        : local.invertOnImport,
     paychecks: sameJson(local.paychecks, base.paychecks)
       ? (fresh.paychecks ?? null)
       : (local.paychecks ?? null),

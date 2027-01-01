@@ -15,6 +15,8 @@ export const ledgerDataSchema = z.object({
   /** Rows per account id, oldest first. */
   rows: z.record(z.coerce.number().int(), z.array(transactionInputSchema)),
   categories: z.array(categorySchema),
+  /** Names of the accounts whose imports are inverted by default (card statements list spending as positive). */
+  invertOnImport: z.array(z.string()).optional(),
   /** Contents of the `Paychecks` tab in the app's JSON shape, or `null` when there is none yet. */
   paychecks: jsonSchema.nullable(),
 });

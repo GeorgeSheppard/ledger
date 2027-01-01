@@ -131,6 +131,7 @@ describe('_Metadata', () => {
         [],
       ])
     ).toEqual({
+      invertOnImport: [],
       categories: [
         { name: 'Rent', color: '#D9534F' },
         { name: 'Food', color: '' },
@@ -200,6 +201,22 @@ describe('_Metadata', () => {
   it('writes only the settings that differ from the default', () => {
     expect(metadataEntries([{ name: 'Food', color: '#4f7cff' }])).toEqual([
       { type: 'category', name: 'Food', setting: 'color', value: '#4f7cff' },
+    ]);
+  });
+});
+
+describe('Ledger_Metadata account settings', () => {
+  it('reads and writes which accounts invert imports, as plain rows', () => {
+    const values = [
+      ['account', 'Harbour Visa', 'invert_on_import', true],
+      ['account', 'harbour visa', 'invert_on_import', 'TRUE'],
+      ['account', 'Everyday Current', 'invert_on_import', 'FALSE'],
+      ['account', 'Rainy Day', 'something_else', 'TRUE'],
+    ];
+    const { invertOnImport } = parseMetadata(values);
+    expect(invertOnImport).toEqual(['Harbour Visa']);
+    expect(metadataEntries([], invertOnImport)).toEqual([
+      { type: 'account', name: 'Harbour Visa', setting: 'invert_on_import', value: true },
     ]);
   });
 });
